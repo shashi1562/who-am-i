@@ -7,11 +7,13 @@ import {
   makeRoomCode,
   nextSeat,
   normaliseRoomCode,
-  podiumSize,
+  maxFinishers,
   seatOrder,
 } from '../src/lib/room.js'
 import {
   RoomError,
+  isTurnExpired,
+  kickPlayer,
   answerPending,
   applyAction,
   askQuestion,
@@ -95,18 +97,32 @@ describe('seating', () => {
 })
 
 describe('podium', () => {
-  it('seats 2 places for 3 players and 3 for more', () => {
-    expect(podiumSize(3)).toBe(2)
-    expect(podiumSize(4)).toBe(3)
-    expect(podiumSize(8)).toBe(3)
+  it('lets all but one finish up to 4 players, all but two from 5 up', () => {
+    expect(maxFinishers(3)).toBe(2)
+    expect(maxFinishers(4)).toBe(3)
+    expect(maxFinishers(5)).toBe(3)
+    expect(maxFinishers(6)).toBe(4)
+    expect(maxFinishers(7)).toBe(5)
+    expect(maxFinishers(8)).toBe(6)
   })
 
-  it('ends the race as soon as the podium is full', () => {
+  it('always leaves at least one player unfinished', () => {
+    for (let n = 3; n <= 8; n++) expect(maxFinishers(n)).toBeLessThan(n)
+  })
+
+  it('ends the race as soon as enough players have finished', () => {
     const order = ['a', 'b', 'c', 'd']
     expect(isGameOver(order, { a: { solved: true }, b: { solved: true } })).toBe(false)
     expect(
       isGameOver(order, { a: { solved: true }, b: { solved: true }, c: { solved: true } }),
     ).toBe(true)
+  })
+
+  it('with 6 players it runs until four are home, not three', () => {
+    const order = ['a', 'b', 'c', 'd', 'e', 'f']
+    const solved = (...ids) => Object.fromEntries(ids.map((i) => [i, { solved: true }]))
+    expect(isGameOver(order, solved('a', 'b', 'c'))).toBe(false)
+    expect(isGameOver(order, solved('a', 'b', 'c', 'd'))).toBe(true)
   })
 
   it('ends when everyone has solved even if the podium never filled', () => {
@@ -359,5 +375,147 @@ describe('firebase safety', () => {
     }
     expect(() => walk(r)).not.toThrow()
     expect(r.turn.pending).toBeNull()
+  })
+})
+
+describe('admin controls', () => {
+  const settings = (over) => ({ rounds: 4, turnSeconds: 0, ...over })
+  const roomWith = (names, over) => {
+    const players = {}
+    names.forEach((n, i) => (players[`u${i}`] = { name: n, joinedAt: i }))
+    const order = seatOrder(players)
+    return startRoom(
+      { code: 'ABC234', status: 'lobby', hostId: 'u0', players, order, settings: settings(over) },
+      CARDS,
+      deps,
+    )
+  }
+
+  describe('rounds', () => {
+    it('counts a round each time the table comes full circle', () => {
+      let r = roomWith(['A', 'B', 'C'])
+      expect(r.turn.round).toBe(1)
+      r = act(r, { by: uidOnTurn(r), type: 'pass' })
+      r = act(r, { by: uidOnTurn(r), type: 'pass' })
+      expect(r.turn.round).toBe(1)
+      r = act(r, { by: uidOnTurn(r), type: 'pass' }) // wraps to seat 0
+      expect(r.turn.round).toBe(2)
+    })
+
+    it('ends the game when the rounds the host set run out', () => {
+      let r = roomWith(['A', 'B', 'C'], { rounds: 2 })
+      for (let i = 0; i < 6 && r.status === 'playing'; i++) {
+        r = act(r, { by: uidOnTurn(r), type: 'pass' })
+      }
+      expect(r.status).toBe('done')
+      expect(r.turn.round).toBe(2)
+    })
+
+    it('still ends early if the podium fills first', () => {
+      let r = roomWith(['A', 'B', 'C', 'D'], { rounds: 9 })
+      for (let i = 0; i < 3; i++) {
+        r = act(r, { by: uidOnTurn(r), type: 'guess', guess: 'x', correct: true })
+      }
+      expect(r.status).toBe('done')
+    })
+  })
+
+  describe('the turn timer', () => {
+    it('sets no deadline when the timer is switched off', () => {
+      const r = roomWith(['A', 'B', 'C'], { turnSeconds: 0 })
+      expect(r.turn.deadline).toBeNull()
+      expect(isTurnExpired(r, Date.now() + 999999)).toBe(false)
+    })
+
+    it('gives the player on turn a deadline, and renews it on handover', () => {
+      const now = 1_000_000
+      let r = roomWith(['A', 'B', 'C'], { turnSeconds: 30 })
+      expect(r.turn.deadline).toBeGreaterThan(Date.now())
+      r = act(r, { by: uidOnTurn(r), type: 'pass', at: now })
+      expect(r.turn.deadline).toBe(now + 30_000)
+    })
+
+    it('reports an expired turn only while the game is running', () => {
+      const now = 1_000_000
+      let r = roomWith(['A', 'B', 'C'], { turnSeconds: 30 })
+      r = act(r, { by: uidOnTurn(r), type: 'pass', at: now })
+      expect(isTurnExpired(r, now + 29_000)).toBe(false)
+      expect(isTurnExpired(r, now + 31_000)).toBe(true)
+      expect(isTurnExpired({ ...r, status: 'done' }, now + 31_000)).toBe(false)
+    })
+
+    it('a pass costs nothing — a timeout must not be a punishment', () => {
+      let r = roomWith(['A', 'B', 'C'])
+      const by = uidOnTurn(r)
+      r = act(r, { by, type: 'pass' })
+      const p = progressFor(r.progress, by)
+      expect(p).toMatchObject({ turns: 0, questions: 0, wrongGuesses: 0 })
+      expect(r.history.at(-1)).toMatchObject({ type: 'pass', uid: by })
+    })
+
+    it('a pass is refused from anyone but the player on turn', () => {
+      const r = roomWith(['A', 'B', 'C'])
+      expect(() => act(r, { by: r.order[1], type: 'pass' })).toThrow(/not your turn/i)
+    })
+  })
+
+  describe('kicking', () => {
+    it('removes the player, their card and their score', () => {
+      const r = roomWith(['A', 'B', 'C', 'D'])
+      const victim = r.order[3]
+      const next = kickPlayer(r, { by: 'u0', uid: victim }, deps)
+      expect(next.order).not.toContain(victim)
+      expect(next.players[victim]).toBeUndefined()
+      expect(next.secrets[victim]).toBeUndefined()
+      expect(next.progress[victim]).toBeUndefined()
+    })
+
+    it('only the host may do it, and never to themselves', () => {
+      const r = roomWith(['A', 'B', 'C', 'D'])
+      expect(() => kickPlayer(r, { by: 'u1', uid: 'u2' }, deps)).toThrow(/only the host/i)
+      expect(() => kickPlayer(r, { by: 'u0', uid: 'u0' }, deps)).toThrow(/yourself/i)
+    })
+
+    it('moves the turn on if the player kicked was holding it', () => {
+      let r = roomWith(['A', 'B', 'C', 'D'])
+      // Seat 0 is the host, who cannot be removed, so move the turn on first.
+      r = act(r, { by: uidOnTurn(r), type: 'pass' })
+      const onTurn = uidOnTurn(r)
+      expect(onTurn).not.toBe('u0')
+      const next = kickPlayer(r, { by: 'u0', uid: onTurn }, deps)
+      expect(next.order[next.turn.seat]).not.toBe(onTurn)
+      expect(next.order).toContain(next.order[next.turn.seat])
+    })
+
+    it('drops a question that nobody is left to answer', () => {
+      let r = roomWith(['A', 'B', 'C', 'D'])
+      r = askQuestion(r, { by: uidOnTurn(r), question: 'q', answererUid: r.order[1] })
+      expect(r.turn.pending).toBeTruthy()
+      const next = kickPlayer(r, { by: 'u0', uid: r.order[1] }, deps)
+      expect(next.turn.pending).toBeNull()
+    })
+
+    it('leaves an unrelated pending question alone', () => {
+      let r = roomWith(['A', 'B', 'C', 'D'])
+      r = askQuestion(r, { by: uidOnTurn(r), question: 'q', answererUid: r.order[1] })
+      const next = kickPlayer(r, { by: 'u0', uid: r.order[3] }, deps)
+      expect(next.turn.pending).toMatchObject({ question: 'q' })
+    })
+
+    it('ends the game if it drops below three players', () => {
+      const r = roomWith(['A', 'B', 'C'])
+      const next = kickPlayer(r, { by: 'u0', uid: r.order[2] }, deps)
+      expect(next.status).toBe('done')
+    })
+
+    it('always leaves the seat pointing at a player who still exists', () => {
+      let r = roomWith(['A', 'B', 'C', 'D', 'E'])
+      r = act(r, { by: uidOnTurn(r), type: 'pass' })
+      r = act(r, { by: uidOnTurn(r), type: 'pass' })
+      r = act(r, { by: uidOnTurn(r), type: 'pass' })
+      const next = kickPlayer(r, { by: 'u0', uid: r.order[4] }, deps)
+      expect(next.turn.seat).toBeLessThan(next.order.length)
+      expect(next.order[next.turn.seat]).toBeTruthy()
+    })
   })
 })

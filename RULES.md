@@ -8,11 +8,23 @@ Work out who you are by asking the room yes-or-no questions.
 
 ## 1. Setting up
 
+The player who creates the room is the **host**, and only the host can change
+the settings, deal the cards, or remove somebody from the room.
+
 1. One player taps **Create a room** and gets a **six-character code**
    (letters and numbers; `I`, `O`, `0` and `1` are never used, so nothing is
    misread when it is called across a room).
 2. Everyone else enters that code and their name.
-3. The **host** chooses the packs and taps **Deal the cards**.
+3. The **host** chooses the packs, the **number of rounds** and the
+   **turn timer**, then taps **Deal the cards**.
+
+A **round is one pass of the table**. When the rounds run out the game ends,
+even if nobody has finished — so a game always has an end.
+
+If the host removes a player mid-game, that player's card and score go with
+them. If they were on turn, or owed somebody an answer, the game moves on
+rather than waiting on a player who is no longer there. Drop below three
+players and the game ends.
 
 | Pack | Actors | Who is in it |
 | --- | --- | --- |
@@ -39,7 +51,11 @@ films** (315 credits in total). No identity is dealt twice in one game.
 ## 3. Taking a turn
 
 Players take turns in the order they joined. On your turn you do
-**exactly one** of three things, then the turn passes on:
+**exactly one** of three things, then the turn passes on.
+
+If the host set a **turn timer**, you have that long to act. Run out and your
+turn simply passes — **it costs you nothing**, it is not a punishment for
+thinking.
 
 | Action | What it does | Cost |
 | --- | --- | --- |
@@ -105,16 +121,19 @@ Someone who guesses right after two questions and nothing else banks **13**.
 
 ## 6. Winning
 
-The game is a **race for a podium**, not a full lap of the table.
+The game ends when only the **last one or two players** are still guessing.
 
-| Players | Podium places |
+| Players | Who gets to finish |
 | --- | --- |
-| 3 | 2 |
-| 4–8 | 3 |
+| 3–4 | everyone but one (**n − 1**) |
+| 5–8 | everyone but two (**n − 2**) |
+
+So with 6 players, four finish; with 8, six do.
 
 - When you solve your card you are **out of the running order** but still
   answer for everyone else.
-- The game ends the moment the podium is full — or if everybody solves.
+- The game ends the moment that many have finished — or if everybody solves,
+  or the host's round limit runs out.
 - **Places are ranked by points, not by who finished first.** Someone who
   solved third with a clean game can still take first.
 - Ties break on **fewer turns used**, then on seat order.

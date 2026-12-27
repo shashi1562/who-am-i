@@ -93,11 +93,22 @@ function submitGuess() {
     <!-- Turn card -->
     <div class="card mt-4 p-4">
       <template v-if="room.isMyTurn">
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-between gap-2">
           <h2 class="font-display text-2xl font-bold text-coral">Your turn!</h2>
-          <span class="pill bg-surface-sink text-violet-700">
-            <Icon name="star" :size="14" /> worth {{ room.myWorth }}
-          </span>
+          <div class="flex items-center gap-2">
+            <span
+              v-if="room.secondsLeft !== null"
+              class="pill"
+              :class="
+                room.secondsLeft <= 10 ? 'bg-coral text-white' : 'bg-surface-sink text-violet-700'
+              "
+            >
+              <Icon name="clock" :size="14" /> {{ room.secondsLeft }}s
+            </span>
+            <span class="pill bg-surface-sink text-violet-700">
+              <Icon name="star" :size="14" /> {{ room.myWorth }}
+            </span>
+          </div>
         </div>
 
         <p v-if="room.pending" class="mt-3 rounded-2xl bg-surface px-3 py-2.5 text-sm font-semibold text-ink-soft">
@@ -139,6 +150,10 @@ function submitGuess() {
           >
             <Icon name="film" :size="17" /> Reveal one of my films · costs 3
           </button>
+          <p class="mt-2 text-center text-xs font-semibold text-ink-faint">
+            Round {{ room.roundNo }} of {{ room.roundsTotal }} ·
+            {{ room.placesLeft }} more can still finish
+          </p>
         </template>
       </template>
 
@@ -163,7 +178,9 @@ function submitGuess() {
           </span>
         </div>
         <p class="mt-2 text-xs font-semibold text-ink-faint">
-          {{ room.placesLeft }} place{{ room.placesLeft === 1 ? '' : 's' }} left on the podium.
+          Round {{ room.roundNo }} of {{ room.roundsTotal }} ·
+          {{ room.placesLeft }} more can still finish
+          <span v-if="room.secondsLeft !== null"> · {{ room.secondsLeft }}s left</span>
         </p>
       </template>
     </div>
@@ -216,10 +233,16 @@ function submitGuess() {
                 {{ h.film }}
               </p>
               <p
-                v-else
+                v-else-if="h.type === 'guess'"
                 class="flex items-center gap-1.5 font-display text-base font-semibold text-ink"
               >
                 <Icon name="bulb" :size="16" class="text-tangerine" /> Guessed “{{ h.guess }}”
+              </p>
+              <p
+                v-else
+                class="flex items-center gap-1.5 font-display text-base font-semibold text-ink-faint"
+              >
+                <Icon name="clock" :size="16" /> Ran out of time
               </p>
             </div>
             <span
@@ -276,6 +299,16 @@ function submitGuess() {
               class="flex shrink-0 items-center gap-1.5 rounded-full bg-surface-sink px-3 py-1 font-display text-sm font-bold text-ink-faint"
               ><Icon name="eye-off" :size="15" /> hidden</span
             >
+            <button
+              v-if="room.isHost && uid !== room.me"
+              type="button"
+              class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface text-ink-faint transition hover:bg-coral hover:text-white"
+              :aria-label="`Remove ${room.players[uid]?.name}`"
+              :disabled="room.busy"
+              @click="room.kick(uid)"
+            >
+              <Icon name="close" :size="15" :stroke="2.6" />
+            </button>
           </li>
         </ul>
       </template>

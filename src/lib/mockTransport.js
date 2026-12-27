@@ -15,6 +15,7 @@ import {
   answerPending,
   applyAction,
   askQuestion,
+  kickPlayer,
   progressFor,
   startRoom,
   voidPending,
@@ -60,6 +61,7 @@ export function createMockTransport({
   myName = 'You',
   botCount = 5,
   packs = ['stars', 'deep'],
+  settings = { rounds: 4, turnSeconds: 0 },
   speed = 1700,
 } = {}) {
   const listeners = new Set()
@@ -107,6 +109,7 @@ export function createMockTransport({
       code: makeRoomCode(),
       status: 'lobby',
       hostId: me,
+      settings,
       players,
       order: [me],
       progress: {},
@@ -161,6 +164,15 @@ export function createMockTransport({
     },
     skipAnswer() {
       setRoom(voidPending(room, { by: me }))
+    },
+    kick(uid) {
+      setRoom(kickPlayer(room, { by: me, uid }, deps))
+    },
+    pass() {
+      setRoom(applyAction(room, { by: me, type: 'pass', at: Date.now() }, deps))
+    },
+    setSettings(next) {
+      setRoom({ ...room, settings: { ...room.settings, ...next } })
     },
     guess(name) {
       const correct =

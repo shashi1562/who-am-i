@@ -35,7 +35,7 @@ onMounted(() => {
 <template>
   <div class="flex flex-1 flex-col pt-2">
     <h1 class="text-center font-display text-4xl font-bold text-white drop-shadow-[0_3px_0_rgba(74,43,166,0.5)]">
-      Podium's full!
+      That's the game!
     </h1>
     <p v-if="champion" class="mt-1 text-center text-sm font-semibold text-white/75">
       {{ champion.uid === room.me ? 'You' : champion.name }} took it with

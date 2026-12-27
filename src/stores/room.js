@@ -2,14 +2,15 @@ import { defineStore } from 'pinia'
 import { createMockTransport } from '../lib/mockTransport.js'
 import { createFirebaseTransport } from '../lib/firebaseTransport.js'
 import { normaliseRoomCode, isValidRoomCode } from '../lib/room.js'
-import { answererSeat, podiumSize } from '../lib/room.js'
-import { podiumRank, progressFor, worthNow } from '../lib/online.js'
+import { answererSeat, maxFinishers } from '../lib/room.js'
+import { isTurnExpired, podiumRank, progressFor, worthNow } from '../lib/online.js'
 import { DECKS } from '../data/decks.js'
 import { sfx, setMuted } from '../lib/feedback.js'
 
 const PREFS = 'who-am-i:online:v1'
 
 let transport = null
+let clock = null
 
 // ?demo=1 keeps the bot-driven mock, for showing the game off without a room
 // full of people. Everything else talks to Firebase.
@@ -36,6 +37,7 @@ export const useRoomStore = defineStore('room', {
     me: null,
     error: '',
     tab: 'history', // history | players | board
+    passing: false,
     composing: false, // the ask sheet is open
     guessing: false, // the guess sheet is open
     muted: false,
@@ -43,6 +45,8 @@ export const useRoomStore = defineStore('room', {
     joinCode: '',
     demo: false,
     demoForced: false,
+    settings: { rounds: 4, turnSeconds: 45 },
+    now: Date.now(), // ticks once a second so the countdown re-renders
     // Set when the database turns us away, so the UI can explain why rather
     // than leaving a dead error toast on screen.
     needsRules: false,
@@ -107,10 +111,19 @@ export const useRoomStore = defineStore('room', {
     placesLeft(s) {
       if (!s.room) return 0
       const solved = s.room.order.filter((u) => s.room.progress?.[u]?.solved).length
-      return Math.max(0, podiumSize(s.room.order.length) - solved)
+      return Math.max(0, maxFinishers(s.room.order.length) - solved)
     },
     packCards(s) {
       return s.packs.flatMap((id) => DECKS[id]?.cards ?? [])
+    },
+    isHost: (s) => Boolean(s.room) && (!s.room.hostId || s.room.hostId === s.me),
+    roundNo: (s) => s.room?.turn?.round ?? 1,
+    roundsTotal: (s) => s.room?.settings?.rounds ?? s.settings.rounds,
+    /** Whole seconds left on the current turn, or null when the timer is off. */
+    secondsLeft(s) {
+      const d = s.room?.turn?.deadline
+      if (!d || s.room?.status !== 'playing') return null
+      return Math.max(0, Math.ceil((d - s.now) / 1000))
     },
   },
 
@@ -123,6 +136,8 @@ export const useRoomStore = defineStore('room', {
           this.packs = p.packs.filter((id) => DECKS[id])
         }
         if (typeof p?.muted === 'boolean') this.setMute(p.muted)
+      if (p?.settings) this.settings = { ...this.settings, ...p.settings }
+      this.startClock()
       } catch {
         /* nothing saved, or storage unavailable */
       }
@@ -132,7 +147,12 @@ export const useRoomStore = defineStore('room', {
       try {
         localStorage.setItem(
           PREFS,
-          JSON.stringify({ myName: this.myName, packs: this.packs, muted: this.muted }),
+          JSON.stringify({
+            myName: this.myName,
+            packs: this.packs,
+            muted: this.muted,
+            settings: this.settings,
+          }),
         )
       } catch {
         /* private mode */
@@ -162,7 +182,11 @@ export const useRoomStore = defineStore('room', {
     newTransport() {
       this.demo = demoInUrl() || this.demoForced
       return this.demo
-        ? createMockTransport({ myName: this.myName.trim() || 'You', packs: this.packs })
+        ? createMockTransport({
+            myName: this.myName.trim() || 'You',
+            packs: this.packs,
+            settings: this.settings,
+          })
         : createFirebaseTransport()
     },
 
@@ -172,6 +196,7 @@ export const useRoomStore = defineStore('room', {
       await this.guard(async () => {
         transport = this.newTransport()
         transport.subscribe((room) => this.onRoom(room))
+        this.startClock()
         await transport.create(this.myName.trim() || 'Player', this.packs)
         this.me = transport.me
         this.phase = 'lobby'
@@ -197,6 +222,7 @@ export const useRoomStore = defineStore('room', {
       await this.guard(async () => {
         transport = this.newTransport()
         transport.subscribe((room) => this.onRoom(room))
+        this.startClock()
         await transport.join(code, this.myName.trim() || 'Player')
         this.me = transport.me
         this.phase = 'lobby'
@@ -245,6 +271,46 @@ export const useRoomStore = defineStore('room', {
       return this.guard(() => transport.guess(name))
     },
 
+    setRounds(n) {
+      this.settings = { ...this.settings, rounds: n }
+      this.save()
+      if (this.room?.status === 'lobby' && this.isHost) {
+        this.guard(() => transport.setSettings({ rounds: n }))
+      }
+    },
+
+    setTurnSeconds(n) {
+      this.settings = { ...this.settings, turnSeconds: n }
+      this.save()
+      if (this.room?.status === 'lobby' && this.isHost) {
+        this.guard(() => transport.setSettings({ turnSeconds: n }))
+      }
+    },
+
+    kick(uid) {
+      return this.guard(() => transport.kick(uid))
+    },
+
+    /**
+     * The clock belongs to the device whose turn it is: only that player
+     * passes, so two phones cannot both burn the same turn.
+     */
+    startClock() {
+      if (clock) return
+      clock = setInterval(() => {
+        this.now = Date.now()
+        if (!this.room || this.room.status !== 'playing') return
+        if (!this.isMyTurn || this.pending) return
+        if (isTurnExpired(this.room, this.now)) this.passTurn()
+      }, 1000)
+    },
+
+    passTurn() {
+      if (this.passing) return
+      this.passing = true
+      return this.guard(() => transport.pass()).finally(() => (this.passing = false))
+    },
+
     showFilm() {
       return this.guard(async () => {
         await transport.showFilm()
@@ -272,6 +338,8 @@ export const useRoomStore = defineStore('room', {
     },
 
     teardown() {
+      if (clock) clearInterval(clock)
+      clock = null
       transport?.leave?.()
       transport?.destroy()
       transport = null

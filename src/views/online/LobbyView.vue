@@ -15,7 +15,15 @@ const seats = computed(() => {
   return { taken, empty }
 })
 const enough = computed(() => room.order.length >= MIN_PLAYERS)
-const isHost = computed(() => !room.room?.hostId || room.room.hostId === room.me)
+const isHost = computed(() => room.isHost)
+const ROUNDS = [2, 3, 4, 6]
+const TIMERS = [
+  { v: 30, l: '30s' },
+  { v: 45, l: '45s' },
+  { v: 60, l: '60s' },
+  { v: 0, l: 'Off' },
+]
+const settings = computed(() => room.room?.settings ?? room.settings)
 
 async function copyCode() {
   try {
@@ -67,10 +75,20 @@ async function copyCode() {
             {{ p.name }}<span v-if="p.uid === room.me" class="text-ink-faint"> (you)</span>
           </span>
           <span
-            v-if="i === 0"
+            v-if="p.uid === (room.room?.hostId ?? room.me)"
             class="rounded-full bg-sunny px-2.5 py-0.5 font-display text-xs font-bold text-ink"
             >HOST</span
           >
+          <button
+            v-else-if="isHost"
+            type="button"
+            class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface text-ink-faint transition hover:bg-coral hover:text-white disabled:opacity-40"
+            :aria-label="`Remove ${p.name}`"
+            :disabled="room.busy"
+            @click="room.kick(p.uid)"
+          >
+            <Icon name="close" :size="16" :stroke="2.6" />
+          </button>
         </li>
         <li
           v-for="n in seats.empty"
@@ -81,6 +99,67 @@ async function copyCode() {
           <span class="text-sm font-semibold text-ink-faint">Waiting for a player…</span>
         </li>
       </ul>
+    </div>
+
+    <div v-if="isHost" class="card mt-4 p-5">
+      <h2 class="font-display text-lg font-bold text-ink">Match settings</h2>
+      <p class="mt-0.5 text-xs font-semibold text-ink-faint">
+        Only you can change these.
+      </p>
+
+      <h3 class="mt-4 font-display text-sm font-bold text-ink-soft">
+        Rounds
+        <span class="font-body font-semibold text-ink-faint">— one pass of the table each</span>
+      </h3>
+      <div class="mt-2 grid grid-cols-4 gap-2">
+        <button
+          v-for="n in ROUNDS"
+          :key="n"
+          type="button"
+          class="h-11 rounded-2xl font-display text-lg font-bold transition"
+          :class="
+            settings.rounds === n
+              ? 'bg-violet-600 text-white shadow-[0_4px_0_theme(colors.violet.800)]'
+              : 'bg-surface text-ink-soft'
+          "
+          :aria-pressed="settings.rounds === n"
+          @click="room.setRounds(n)"
+        >
+          {{ n }}
+        </button>
+      </div>
+
+      <h3 class="mt-4 font-display text-sm font-bold text-ink-soft">
+        Turn timer
+        <span class="font-body font-semibold text-ink-faint">— to ask or guess</span>
+      </h3>
+      <div class="mt-2 grid grid-cols-4 gap-2">
+        <button
+          v-for="t in TIMERS"
+          :key="t.v"
+          type="button"
+          class="h-11 rounded-2xl font-display text-base font-bold transition"
+          :class="
+            settings.turnSeconds === t.v
+              ? 'bg-violet-600 text-white shadow-[0_4px_0_theme(colors.violet.800)]'
+              : 'bg-surface text-ink-soft'
+          "
+          :aria-pressed="settings.turnSeconds === t.v"
+          @click="room.setTurnSeconds(t.v)"
+        >
+          {{ t.l }}
+        </button>
+      </div>
+      <p class="mt-2 text-xs leading-snug text-ink-faint">
+        Run out of time and your turn simply passes — it costs you nothing.
+      </p>
+    </div>
+
+    <div v-else class="card mt-4 p-4">
+      <p class="text-center text-sm font-semibold text-ink-soft">
+        {{ settings.rounds }} rounds ·
+        {{ settings.turnSeconds ? `${settings.turnSeconds}s a turn` : 'no turn timer' }}
+      </p>
     </div>
 
     <div class="mt-auto pb-4 pt-6 safe-b">

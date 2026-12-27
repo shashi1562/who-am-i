@@ -11,7 +11,8 @@ import { liveScore, scoreTurn } from './game.js'
  * two players tapping at the same instant can never both consume a turn.
  */
 
-export const ACTIONS = ['ask', 'guess', 'film']
+export const ACTIONS = ['ask', 'guess', 'film', 'pass']
+export const DEFAULT_ROUNDS = 4
 export const ANSWERS = ['yes', 'no']
 
 function blankProgress() {
@@ -72,6 +73,7 @@ export function assertCanAct(room, action) {
       throw new RoomError('bad-answer', 'The answer must be yes or no.')
     }
   }
+  if (action.type === 'pass') return // a timed-out turn is always allowed
   if (action.type === 'film') {
     const secret = room.secrets?.[activeUid]
     const shown = progressFor(room.progress, activeUid).filmsShown
@@ -94,7 +96,8 @@ export function applyAction(room, action, deps) {
   const uid = order[seat]
   const p = progressFor(room.progress, uid)
 
-  p.turns += 1
+  // A pass is not a turn you spent; it is a turn you never got to use.
+  if (action.type !== 'pass') p.turns += 1
 
   const entry = {
     seat,
@@ -134,7 +137,17 @@ export function applyAction(room, action, deps) {
   }
 
   const progress = { ...room.progress, [uid]: p }
-  const over = isGameOver(order, progress)
+
+  // A round is one pass of the table. The seat wrapping back to or behind
+  // where we started means the table has come full circle.
+  const seatNext = nextSeat(order, progress, seat) ?? seat
+  const wrapped = seatNext <= seat
+  const roundNow = room.turn?.round ?? 1
+  const roundNext = wrapped ? roundNow + 1 : roundNow
+  const maxRounds = room.settings?.rounds ?? DEFAULT_ROUNDS
+  const outOfRounds = roundNext > maxRounds
+
+  const over = isGameOver(order, progress) || outOfRounds
 
   return {
     ...room,
@@ -145,13 +158,28 @@ export function applyAction(room, action, deps) {
     // who was on turn when the podium filled. `pending` is always written
     // explicitly — Firebase rejects undefined, so it must be null, never absent.
     turn: {
-      seat: over ? seat : (nextSeat(order, progress, seat) ?? seat),
+      seat: over ? seat : seatNext,
       pending: null,
+      round: over ? roundNow : roundNext,
+      // Whoever picks the turn up next has until this moment to act.
+      deadline: over ? null : deadlineFrom(room, action.at),
     },
   }
 }
 
 /** Deal one unused actor per player and open the first turn. */
+/** When the next turn must be acted on by, or null if the timer is off. */
+export function deadlineFrom(room, now = Date.now()) {
+  const secs = room.settings?.turnSeconds ?? 0
+  return secs > 0 ? (now || Date.now()) + secs * 1000 : null
+}
+
+/** Has the player on turn run out of time? */
+export function isTurnExpired(room, now = Date.now()) {
+  const d = room?.turn?.deadline
+  return Boolean(d) && now > d && room.status === 'playing'
+}
+
 export function startRoom(room, cards, deps) {
   const { shuffle } = deps
   const order = room.order ?? []
@@ -172,7 +200,7 @@ export function startRoom(room, cards, deps) {
     secrets,
     progress,
     history: [],
-    turn: { seat: 0, pending: null },
+    turn: { seat: 0, pending: null, round: 1, deadline: deadlineFrom(room) },
   }
 }
 
@@ -222,4 +250,52 @@ export function voidPending(room, { by }) {
   if (!pending) throw new RoomError('nothing-pending', 'There is no question waiting.')
   if (by !== pending.answererUid) throw new RoomError('not-answerer', 'Someone else is answering.')
   return { ...room, turn: { ...room.turn, pending: null } }
+}
+
+
+/**
+ * The host removes somebody. Their card and score go with them. If they were
+ * on turn, or owed an answer, the game is nudged along so nobody is left
+ * waiting on a player who is no longer there.
+ */
+export function kickPlayer(room, { by, uid }, deps) {
+  if (by !== room.hostId) throw new RoomError('not-host', 'Only the host can remove a player.')
+  if (uid === room.hostId) throw new RoomError('not-self', 'You cannot remove yourself.')
+  if (!room.players?.[uid]) throw new RoomError('no-player', 'They have already left.')
+
+  const players = { ...room.players }
+  delete players[uid]
+  const order = (room.order ?? []).filter((u) => u !== uid)
+  const progress = { ...room.progress }
+  delete progress[uid]
+  const secrets = { ...room.secrets }
+  delete secrets[uid]
+
+  const next = { ...room, players, order, progress, secrets }
+  if (room.status !== 'playing') return next
+
+  if (order.length < 3) {
+    return { ...next, status: 'done', turn: { ...room.turn, pending: null } }
+  }
+
+  const wasOnTurn = room.order?.[room.turn?.seat] === uid
+  const owedAnswer = room.turn?.pending?.answererUid === uid
+  const askedIt = room.turn?.pending?.askerUid === uid
+
+  let seat = room.turn?.seat ?? 0
+  if (wasOnTurn || seat >= order.length) {
+    seat = deps.nextSeat(order, progress, Math.min(seat, order.length - 1) - 1) ?? 0
+  }
+
+  return {
+    ...next,
+    status: deps.isGameOver(order, progress) ? 'done' : 'playing',
+    turn: {
+      seat,
+      // A question nobody is left to answer is dropped, not left hanging.
+      pending: wasOnTurn || owedAnswer || askedIt ? null : room.turn.pending,
+      round: room.turn?.round ?? 1,
+      deadline: deadlineFrom(room),
+    },
+  }
 }

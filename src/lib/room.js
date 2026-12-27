@@ -38,9 +38,16 @@ export function seatOrder(players = {}) {
     .map((p) => p.uid)
 }
 
-/** 3 players race for 2 places; 4 or more race for 3. */
-export function podiumSize(playerCount) {
-  return playerCount <= 3 ? 2 : 3
+/**
+ * How many players are allowed to finish before the game is called.
+ *
+ * Up to 4 players, everybody but one gets there; from 5 up, everybody but
+ * two. The game therefore ends when only the last one or two are still
+ * guessing, rather than at a fixed podium: with 8 players that is 6
+ * finishers, not 3.
+ */
+export function maxFinishers(playerCount) {
+  return playerCount <= 4 ? playerCount - 1 : playerCount - 2
 }
 
 /**
@@ -67,10 +74,10 @@ export function answererSeat(order, activeSeat) {
   return (activeSeat + 1) % order.length
 }
 
-/** The race is over once the podium is full, or nobody is left guessing. */
+/** Over once enough players have finished, or nobody is left guessing. */
 export function isGameOver(order, progress = {}) {
   const solved = order.filter((uid) => progress[uid]?.solved).length
-  if (solved >= podiumSize(order.length)) return true
+  if (solved >= maxFinishers(order.length)) return true
   return order.every((uid) => progress[uid]?.solved)
 }
 

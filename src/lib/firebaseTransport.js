@@ -39,6 +39,7 @@ import {
   answerPending,
   applyAction,
   askQuestion,
+  kickPlayer,
   startRoom,
   voidPending,
 } from './online.js'
@@ -96,6 +97,7 @@ export function createFirebaseTransport() {
     code: '',
     status: 'lobby',
     hostId: null,
+    settings: { rounds: 4, turnSeconds: 0 },
     players: {},
     progress: {},
     secrets: {},
@@ -149,6 +151,7 @@ export function createFirebaseTransport() {
       child('meta', (v) => {
         mirror.status = v?.status ?? 'lobby'
         mirror.hostId = v?.hostId ?? null
+        mirror.settings = v?.settings ?? { rounds: 4, turnSeconds: 0 }
         mirror.code = code
       }),
       child('players', (v) => {
@@ -235,7 +238,7 @@ export function createFirebaseTransport() {
       return () => listeners.delete(cb)
     },
 
-    async create(name, packs) {
+    async create(name, packs, settings) {
       me = await ready
       // Six characters is a billion combinations; a clash is still possible,
       // so take the first code nobody is sitting in.
@@ -248,6 +251,7 @@ export function createFirebaseTransport() {
           status: 'lobby',
           hostId: me,
           packs: packs ?? ['stars', 'deep'],
+          settings: settings ?? { rounds: 4, turnSeconds: 0 },
           createdAt: serverTimestamp(),
         })
         await set(at('turn'), { seat: 0, pending: null })
@@ -307,6 +311,28 @@ export function createFirebaseTransport() {
         deps,
       )
       await commit(next, { expectSeat: mirror.turn.seat, expectPending: null })
+    },
+
+    /** Host only. The rule allows the write; the reducer decides if it is legal. */
+    async kick(uid) {
+      const next = kickPlayer({ ...mirror }, { by: me, uid }, deps)
+      await update(at(''), {
+        [`players/${uid}`]: null,
+        [`progress/${uid}`]: null,
+        [`secrets/${uid}`]: null,
+        turn: next.turn,
+        'meta/status': next.status,
+      })
+    },
+
+    /** The turn timer ran out. Costs nothing; just moves the game along. */
+    async pass() {
+      const next = applyAction({ ...mirror }, { by: me, type: 'pass', at: Date.now() }, deps)
+      await commit(next, { expectSeat: mirror.turn.seat, expectPending: null })
+    },
+
+    async setSettings(next) {
+      await update(at('meta'), { settings: { ...mirror.settings, ...next } })
     },
 
     async showFilm() {
