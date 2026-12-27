@@ -15,6 +15,7 @@ const seats = computed(() => {
   return { taken, empty }
 })
 const enough = computed(() => room.order.length >= MIN_PLAYERS)
+const isHost = computed(() => !room.room?.hostId || room.room.hostId === room.me)
 
 async function copyCode() {
   try {
@@ -83,10 +84,23 @@ async function copyCode() {
     </div>
 
     <div class="mt-auto pb-4 pt-6 safe-b">
-      <PopButton tone="grass" size="lg" block :disabled="!enough" @click="room.startGame()">
+      <PopButton
+        v-if="isHost"
+        tone="grass"
+        size="lg"
+        block
+        :disabled="!enough || room.busy"
+        @click="room.startGame()"
+      >
         Deal the cards
       </PopButton>
-      <p v-if="!enough" class="mt-2 text-center text-sm font-semibold text-white/70">
+      <p
+        v-else
+        class="rounded-2xl bg-white/15 px-4 py-3 text-center text-sm font-semibold text-white"
+      >
+        Waiting for the host to deal…
+      </p>
+      <p v-if="isHost && !enough" class="mt-2 text-center text-sm font-semibold text-white/70">
         {{ MIN_PLAYERS - room.order.length }} more to go — you need at least {{ MIN_PLAYERS }}.
       </p>
       <button
@@ -94,7 +108,7 @@ async function copyCode() {
         class="mt-3 w-full text-center text-sm font-semibold text-white/55 underline-offset-4 hover:underline"
         @click="room.leave()"
       >
-        Close the room
+        {{ isHost ? 'Close the room' : 'Leave' }}
       </button>
     </div>
   </div>

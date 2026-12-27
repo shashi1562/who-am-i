@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
 import { createMockTransport } from '../lib/mockTransport.js'
+import { createFirebaseTransport } from '../lib/firebaseTransport.js'
+import { normaliseRoomCode, isValidRoomCode } from '../lib/room.js'
 import { answererSeat, podiumSize } from '../lib/room.js'
 import { podiumRank, progressFor, worthNow } from '../lib/online.js'
 import { DECKS } from '../data/decks.js'
@@ -8,6 +10,16 @@ import { sfx, setMuted } from '../lib/feedback.js'
 const PREFS = 'who-am-i:online:v1'
 
 let transport = null
+
+// ?demo=1 keeps the bot-driven mock, for showing the game off without a room
+// full of people. Everything else talks to Firebase.
+function isDemo() {
+  try {
+    return new URLSearchParams(location.search).has('demo')
+  } catch {
+    return false
+  }
+}
 
 export const useRoomStore = defineStore('room', {
   state: () => ({
@@ -21,6 +33,9 @@ export const useRoomStore = defineStore('room', {
     composing: false, // the ask sheet is open
     guessing: false, // the guess sheet is open
     muted: false,
+    busy: false,
+    joinCode: '',
+    demo: false,
   }),
 
   getters: {
@@ -134,17 +149,41 @@ export const useRoomStore = defineStore('room', {
       this.phase = phase
     },
 
-    host() {
+    newTransport() {
+      this.demo = isDemo()
+      return this.demo
+        ? createMockTransport({ myName: this.myName.trim() || 'You', packs: this.packs })
+        : createFirebaseTransport()
+    },
+
+    async host() {
       this.save()
       this.teardown()
-      transport = createMockTransport({
-        myName: this.myName.trim() || 'You',
-        packs: this.packs,
+      await this.guard(async () => {
+        transport = this.newTransport()
+        transport.subscribe((room) => this.onRoom(room))
+        await transport.create(this.myName.trim() || 'Player', this.packs)
+        this.me = transport.me
+        this.phase = 'lobby'
       })
-      this.me = transport.me
-      transport.subscribe((room) => this.onRoom(room))
-      transport.create()
-      this.phase = 'lobby'
+    },
+
+    async joinRoom() {
+      const code = normaliseRoomCode(this.joinCode)
+      if (!isValidRoomCode(code)) {
+        this.error = 'A room code is six letters and numbers.'
+        setTimeout(() => (this.error = ''), 2600)
+        return
+      }
+      this.save()
+      this.teardown()
+      await this.guard(async () => {
+        transport = this.newTransport()
+        transport.subscribe((room) => this.onRoom(room))
+        await transport.join(code, this.myName.trim() || 'Player')
+        this.me = transport.me
+        this.phase = 'lobby'
+      })
     },
 
     onRoom(room) {
@@ -159,57 +198,59 @@ export const useRoomStore = defineStore('room', {
     },
 
     startGame() {
-      this.guard(() => transport.start())
+      return this.guard(() => transport.start())
     },
 
     ask(question) {
-      this.guard(() => {
-        transport.ask(question)
-        this.composing = false
+      this.composing = false
+      return this.guard(async () => {
+        await transport.ask(question)
         sfx.tap()
       })
     },
 
     answer(ans) {
-      this.guard(() => {
-        transport.answer(ans)
+      return this.guard(async () => {
+        await transport.answer(ans)
         ans === 'yes' ? sfx.yes() : sfx.no()
       })
     },
 
     skipAnswer() {
-      this.guard(() => {
-        transport.skipAnswer()
+      return this.guard(async () => {
+        await transport.skipAnswer()
         sfx.maybe()
       })
     },
 
     guess(name) {
-      this.guard(() => {
-        transport.guess(name)
-        this.guessing = false
-      })
+      this.guessing = false
+      return this.guard(() => transport.guess(name))
     },
 
     showFilm() {
-      this.guard(() => {
-        transport.showFilm()
+      return this.guard(async () => {
+        await transport.showFilm()
         sfx.maybe()
       })
     },
 
-    guard(fn) {
+    async guard(fn) {
       try {
         this.error = ''
-        fn()
+        this.busy = true
+        await fn()
       } catch (e) {
         this.error = e?.message ?? 'Something went wrong.'
         sfx.failed()
-        setTimeout(() => (this.error = ''), 2600)
+        setTimeout(() => (this.error = ''), 3200)
+      } finally {
+        this.busy = false
       }
     },
 
     teardown() {
+      transport?.leave?.()
       transport?.destroy()
       transport = null
       this.room = null

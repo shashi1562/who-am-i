@@ -99,16 +99,49 @@ const canStart = computed(() => room.myName.trim().length >= 2)
         size="lg"
         block
         class="mt-4"
-        :disabled="!canStart"
+        :disabled="!canStart || room.busy"
         @click="room.host()"
       >
-        <Icon name="play" :size="22" /> Create a room
+        <Icon name="play" :size="22" /> {{ room.busy ? 'Opening…' : 'Create a room' }}
       </PopButton>
-      <PopButton tone="lilac" size="md" block class="mt-2.5" @click="room.go('howto')">
+
+      <div class="mt-3 flex items-center gap-3">
+        <span class="h-px flex-1 bg-surface-sink" />
+        <span class="font-display text-xs font-bold uppercase tracking-wide text-ink-faint">
+          or join one
+        </span>
+        <span class="h-px flex-1 bg-surface-sink" />
+      </div>
+
+      <div class="mt-3 grid grid-cols-[1fr_auto] gap-2">
+        <input
+          :value="room.joinCode"
+          type="text"
+          inputmode="latin"
+          autocapitalize="characters"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="6"
+          placeholder="ROOM CODE"
+          class="h-12 w-full rounded-2xl border-2 border-surface-sink bg-surface px-4 text-center font-display text-xl font-bold uppercase tracking-[0.25em] text-ink placeholder:tracking-normal placeholder:text-ink-faint focus:border-violet-500 focus:outline-none"
+          @input="room.joinCode = $event.target.value.toUpperCase()"
+          @keyup.enter="room.joinRoom()"
+        />
+        <PopButton
+          tone="sky"
+          size="md"
+          :disabled="!canStart || room.joinCode.length < 6 || room.busy"
+          @click="room.joinRoom()"
+        >
+          Join
+        </PopButton>
+      </div>
+
+      <PopButton tone="lilac" size="md" block class="mt-3" @click="room.go('howto')">
         <Icon name="book" :size="20" /> How to play
       </PopButton>
       <p v-if="!canStart" class="mt-2 text-center text-xs text-ink-faint">
-        Add your name and you can open a room.
+        Add your name first, then open or join a room.
       </p>
     </div>
 

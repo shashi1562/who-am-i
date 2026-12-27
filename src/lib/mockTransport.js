@@ -149,6 +149,9 @@ export function createMockTransport({
       return () => listeners.delete(cb)
     },
     create,
+    join() {
+      throw new Error('Demo mode runs on this device only — drop ?demo=1 to join a real room.')
+    },
     start,
     ask(question) {
       setRoom(askQuestion(room, { by: me, question, answererUid: answererUid(), at: Date.now() }))
@@ -169,6 +172,7 @@ export function createMockTransport({
     showFilm() {
       setRoom(applyAction(room, { by: me, type: 'film', at: Date.now() }, deps))
     },
+    leave() {},
     destroy() {
       destroyed = true
       clearTimeout(timer)
