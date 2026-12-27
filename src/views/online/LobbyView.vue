@@ -73,6 +73,12 @@ async function copyCode() {
           <PlayerAvatar :seed="p.uid" :size="40" />
           <span class="flex-1 truncate font-display text-base font-semibold text-ink">
             {{ p.name }}<span v-if="p.uid === room.me" class="text-ink-faint"> (you)</span>
+            <span
+              v-if="room.players[p.uid]?.online === false"
+              class="text-xs font-bold text-ink-faint"
+            >
+              · offline</span
+            >
           </span>
           <span
             v-if="p.uid === (room.room?.hostId ?? room.me)"

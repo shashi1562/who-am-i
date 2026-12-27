@@ -116,6 +116,22 @@ onBeforeUnmount(() => {
       </Transition>
     </main>
 
+    <!-- Something good worth saying, such as inheriting the room. -->
+    <Transition
+      enter-active-class="transition duration-200"
+      enter-from-class="opacity-0 translate-y-2"
+      leave-active-class="transition duration-200"
+      leave-to-class="opacity-0"
+    >
+      <p
+        v-if="room.notice"
+        class="fixed inset-x-4 bottom-24 z-50 mx-auto max-w-[26rem] rounded-2xl bg-violet-600 px-4 py-3 text-center font-display text-sm font-bold text-white shadow-float"
+        role="status"
+      >
+        {{ room.notice }}
+      </p>
+    </Transition>
+
     <!-- Errors from the reducer surface here rather than in a silent console. -->
     <Transition
       enter-active-class="transition duration-200"

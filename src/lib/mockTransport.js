@@ -194,6 +194,9 @@ export function createMockTransport({
       setRoom(applyAction(room, { by: me, type: 'film', at: Date.now() }, deps))
     },
     leave() {},
+    claimHost() {
+      return false // demo mode has one real device; nothing to hand over
+    },
     destroy() {
       destroyed = true
       clearTimeout(timer)

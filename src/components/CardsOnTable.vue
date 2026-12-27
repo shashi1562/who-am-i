@@ -44,6 +44,7 @@ const open = ref(true)
         :class="[
           uid === room.activeUid ? 'bg-sunny/25' : 'bg-surface',
           room.room?.progress?.[uid]?.solved ? 'opacity-60' : '',
+          room.players[uid]?.online === false ? 'opacity-50' : '',
         ]"
       >
         <PlayerAvatar
@@ -53,7 +54,12 @@ const open = ref(true)
         />
         <span class="min-w-0 flex-1 truncate font-display text-sm font-semibold text-ink">
           {{ uid === room.me ? 'You' : room.players[uid]?.name }}
-          <span v-if="uid === room.activeUid" class="text-xs font-bold text-tangerine">· on turn</span>
+          <span
+            v-if="room.players[uid]?.online === false"
+            class="text-xs font-bold text-ink-faint"
+            >· offline</span
+          >
+          <span v-else-if="uid === room.activeUid" class="text-xs font-bold text-tangerine">· on turn</span>
           <span
             v-else-if="room.room?.progress?.[uid]?.solved"
             class="text-xs font-bold text-grass"

@@ -2,7 +2,13 @@ import { defineStore } from 'pinia'
 import { createMockTransport } from '../lib/mockTransport.js'
 import { createFirebaseTransport } from '../lib/firebaseTransport.js'
 import { normaliseRoomCode, isValidRoomCode } from '../lib/room.js'
-import { answererSeat, maxFinishers } from '../lib/room.js'
+import {
+  HOST_GRACE_MS,
+  answererSeat,
+  hostIsAbsent,
+  maxFinishers,
+  successorHost,
+} from '../lib/room.js'
 import { isTurnExpired, podiumRank, progressFor, worthNow } from '../lib/online.js'
 import { DECKS } from '../data/decks.js'
 import { sfx, setMuted } from '../lib/feedback.js'
@@ -51,6 +57,8 @@ export const useRoomStore = defineStore('room', {
     demoForced: false,
     settings: { rounds: 4, turnSeconds: 45 },
     now: Date.now(), // ticks once a second so the countdown re-renders
+    hostGoneSince: 0,
+    notice: '',
     // Set when the database turns us away, so the UI can explain why rather
     // than leaving a dead error toast on screen.
     needsRules: false,
@@ -305,6 +313,7 @@ export const useRoomStore = defineStore('room', {
       this.room = room
       if (!room) return
       if (this.tab === 'chat') this.chatSeen = room.chat?.length ?? 0
+      if (!hostIsAbsent(room.players, room.hostId)) this.hostGoneSince = 0
       if (room.status === 'playing' && this.phase === 'lobby') this.phase = 'game'
       if (room.status === 'done' && wasPlaying) {
         this.phase = 'over'
@@ -398,9 +407,38 @@ export const useRoomStore = defineStore('room', {
       clock = setInterval(() => {
         this.now = Date.now()
         if (!this.room || this.room.status !== 'playing') return
+        this.checkHost()
         if (!this.isMyTurn || this.pending) return
         if (isTurnExpired(this.room, this.now)) this.passTurn()
       }, 1000)
+    },
+
+    /**
+     * If the host has gone, the earliest-joined player still connected takes
+     * over. A grace period keeps a brief blip from shuffling the host around.
+     */
+    checkHost() {
+      if (this.demo || !this.room || this.room.status === 'done') return
+      const { players, order, hostId } = this.room
+      if (!hostIsAbsent(players, hostId)) {
+        this.hostGoneSince = 0
+        return
+      }
+      if (!this.hostGoneSince) {
+        this.hostGoneSince = this.now
+        return
+      }
+      if (this.now - this.hostGoneSince < HOST_GRACE_MS) return
+      if (successorHost(players, order, hostId) !== this.me) return
+
+      this.hostGoneSince = 0
+      this.guard(async () => {
+        if (await transport.claimHost(hostId)) {
+          this.notice = "The host left — you're running the room now."
+          setTimeout(() => (this.notice = ''), 7000)
+          sfx.reveal()
+        }
+      })
     },
 
     passTurn() {

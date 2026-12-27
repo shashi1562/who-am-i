@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   CODE_LENGTH,
+  HOST_GRACE_MS,
   answererSeat,
+  hostIsAbsent,
+  successorHost,
   isGameOver,
   isValidRoomCode,
   makeRoomCode,
@@ -636,5 +639,45 @@ describe('judging a guess', () => {
   it('refuses an empty guess', () => {
     const r = r3()
     expect(() => propose(r, { guess: '   ' })).toThrow(/type the name/i)
+  })
+})
+
+describe('host migration', () => {
+  const players = (spec) =>
+    Object.fromEntries(spec.map(([uid, online], i) => [uid, { name: uid, joinedAt: i, online }]))
+
+  it('spots a host who has disconnected or been removed', () => {
+    expect(hostIsAbsent(players([['a', true]]), 'a')).toBe(false)
+    expect(hostIsAbsent(players([['a', false]]), 'a')).toBe(true)
+    expect(hostIsAbsent(players([['b', true]]), 'a')).toBe(true) // host gone entirely
+    expect(hostIsAbsent({}, null)).toBe(true)
+  })
+
+  it('hands over to the earliest joiner who is still connected', () => {
+    const p = players([['a', false], ['b', false], ['c', true], ['d', true]])
+    expect(successorHost(p, ['a', 'b', 'c', 'd'], 'a')).toBe('c')
+  })
+
+  it('never hands the room back to the host who left', () => {
+    const p = players([['a', true], ['b', true]])
+    expect(successorHost(p, ['a', 'b'], 'a')).toBe('b')
+  })
+
+  it('returns nobody when everyone else has gone too', () => {
+    const p = players([['a', false], ['b', false]])
+    expect(successorHost(p, ['a', 'b'], 'a')).toBeNull()
+  })
+
+  it('treats a player with no online flag as present, not absent', () => {
+    const p = { a: { joinedAt: 0 }, b: { joinedAt: 1 } }
+    expect(hostIsAbsent(p, 'a')).toBe(false)
+    expect(successorHost(p, ['a', 'b'], 'a')).toBe('b')
+  })
+
+  it('every device picks the same successor from one snapshot', () => {
+    const p = players([['a', false], ['b', true], ['c', true]])
+    const order = ['a', 'b', 'c']
+    const picks = order.map(() => successorHost(p, order, 'a'))
+    expect(new Set(picks).size).toBe(1)
   })
 })

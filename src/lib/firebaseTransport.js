@@ -34,7 +34,14 @@ import { firebaseConfig, INDEX, ROOMS, ROOM_TTL_MS } from './firebaseConfig.js'
 import { staleCodes } from './sweep.js'
 import { DECKS } from '../data/decks.js'
 import { shuffle } from './game.js'
-import { answererSeat, isGameOver, makeRoomCode, nextSeat, seatOrder } from './room.js'
+import {
+  answererSeat,
+  isGameOver,
+  makeRoomCode,
+  nextSeat,
+  seatOrder,
+  successorHost,
+} from './room.js'
 import {
   RoomError,
   answerPending,
@@ -386,13 +393,30 @@ export function createFirebaseTransport() {
     },
 
     async leave() {
-      if (me && code) {
-        try {
-          await set(at(`players/${me}/online`), false)
-        } catch {
-          /* already gone */
+      if (!me || !code) return
+      try {
+        // Hand the room on before going, so nobody is left in a lobby that
+        // can never be dealt.
+        if (mirror.hostId === me) {
+          const heir = successorHost(mirror.players, mirror.order, me)
+          if (heir) await set(at('meta/hostId'), heir)
         }
+        await set(at(`players/${me}/online`), false)
+      } catch {
+        /* already gone */
       }
+    },
+
+    /**
+     * Take over from a host who vanished without saying goodbye. The
+     * transaction is what stops two devices claiming it at once: the second
+     * sees the host id already changed and backs off.
+     */
+    async claimHost(fromUid) {
+      const res = await runTransaction(at('meta/hostId'), (cur) =>
+        cur === fromUid ? me : undefined,
+      )
+      return res.committed
     },
 
     destroy() {

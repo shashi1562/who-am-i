@@ -85,3 +85,24 @@ export function isGameOver(order, progress = {}) {
 export function podium(order, progress = {}, players = {}) {
   return podiumRank(order, progress, players)
 }
+
+/** How long a host may be gone before somebody else takes over. */
+export const HOST_GRACE_MS = 15000
+
+/** Is the host missing — removed, or disconnected? */
+export function hostIsAbsent(players = {}, hostId) {
+  if (!hostId) return true
+  const host = players[hostId]
+  return !host || host.online === false
+}
+
+/**
+ * Who should take over: the earliest-joined player who is still connected.
+ * Every device computes the same answer from the same snapshot, so only one
+ * of them tries to claim it, and a transaction settles even that.
+ */
+export function successorHost(players = {}, order = [], hostId) {
+  return (
+    order.find((uid) => uid !== hostId && players[uid] && players[uid].online !== false) ?? null
+  )
+}

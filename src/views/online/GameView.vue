@@ -88,11 +88,13 @@ function submitGuess() {
               :seed="uid"
               :size="54"
               :ring="
-                room.room.progress?.[uid]?.solved
-                  ? 'done'
-                  : uid === room.activeUid
-                    ? 'turn'
-                    : ''
+                room.players[uid]?.online === false
+                  ? 'dim'
+                  : room.room.progress?.[uid]?.solved
+                    ? 'done'
+                    : uid === room.activeUid
+                      ? 'turn'
+                      : ''
               "
             />
             <span
@@ -106,7 +108,10 @@ function submitGuess() {
               >DONE</span
             >
           </div>
-          <p class="mt-1 w-full truncate text-center font-display text-xs font-semibold text-white">
+          <p
+            class="mt-1 w-full truncate text-center font-display text-xs font-semibold"
+            :class="room.players[uid]?.online === false ? 'text-white/40' : 'text-white'"
+          >
             {{ uid === room.me ? 'You' : room.players[uid]?.name }}
           </p>
           <p class="font-display text-xs font-bold text-sunny">
@@ -328,6 +333,7 @@ function submitGuess() {
                 {{ uid === room.me ? 'You' : room.players[uid]?.name }}
               </p>
               <p class="text-xs font-semibold text-ink-faint">
+                <span v-if="room.players[uid]?.online === false" class="text-coral">offline · </span>
                 {{ room.room.progress?.[uid]?.turns ?? 0 }}
                 turn{{ (room.room.progress?.[uid]?.turns ?? 0) === 1 ? '' : 's' }} ·
                 {{ room.room.progress?.[uid]?.questions ?? 0 }}
