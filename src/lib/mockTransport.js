@@ -16,6 +16,7 @@ import {
   applyAction,
   askQuestion,
   chatMessage,
+  dealRound,
   judgeGuess,
   kickPlayer,
   progressFor,
@@ -172,6 +173,9 @@ export function createMockTransport({
     sendChat(text) {
       const msg = chatMessage({ uid: me, name: room.players[me]?.name ?? 'You', text, at: Date.now() })
       if (msg) setRoom({ ...room, chat: [...(room.chat ?? []), msg] })
+    },
+    nextRound() {
+      setRoom(dealRound(room, cards(), deps, { roundNo: (room.roundNo ?? 1) + 1 }))
     },
     kick(uid) {
       setRoom(kickPlayer(room, { by: me, uid }, deps))

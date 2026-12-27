@@ -13,6 +13,10 @@ import { liveScore, scoreTurn } from './game.js'
 
 export const ACTIONS = ['ask', 'guess', 'film', 'pass']
 export const DEFAULT_ROUNDS = 4
+
+// A round cannot run for ever if nobody ever solves theirs, so the table is
+// allowed this many complete passes before the round is called.
+export const MAX_PASSES = 10
 export const ANSWERS = ['yes', 'no']
 
 function blankProgress() {
@@ -143,31 +147,33 @@ export function applyAction(room, action, deps) {
 
   const progress = { ...room.progress, [uid]: p }
 
-  // A round is one pass of the table. The seat wrapping back to or behind
-  // where we started means the table has come full circle.
   const seatNext = nextSeat(order, progress, seat) ?? seat
-  const wrapped = seatNext <= seat
-  const roundNow = room.turn?.round ?? 1
-  const roundNext = wrapped ? roundNow + 1 : roundNow
-  const maxRounds = room.settings?.rounds ?? DEFAULT_ROUNDS
-  const outOfRounds = roundNext > maxRounds
+  // One pass of the table; only a safety net so a round nobody solves still
+  // ends. The seat coming back to or behind where we were means a full circle.
+  const passNow = room.turn?.pass ?? 1
+  const passNext = seatNext <= seat ? passNow + 1 : passNow
 
-  const over = isGameOver(order, progress) || outOfRounds
+  const roundOver = isGameOver(order, progress) || passNext > MAX_PASSES
+  const roundNo = room.roundNo ?? 1
+  const lastRound = roundNo >= (room.settings?.rounds ?? DEFAULT_ROUNDS)
+
+  // A finished round pauses the match; only the final one finishes it.
+  const status = roundOver ? (lastRound ? 'done' : 'between') : 'playing'
 
   return {
     ...room,
     progress,
+    totals: roundOver ? settleRound({ ...room, progress }) : (room.totals ?? {}),
     history: [...(room.history ?? []), entry],
-    status: over ? 'done' : 'playing',
-    // When the game ends the seat stops moving, so the final screen can show
-    // who was on turn when the podium filled. `pending` is always written
-    // explicitly — Firebase rejects undefined, so it must be null, never absent.
+    status,
+    // `pending` is always written explicitly — Realtime Database rejects
+    // undefined, so it must be null, never absent.
     turn: {
-      seat: over ? seat : seatNext,
+      seat: roundOver ? seat : seatNext,
       pending: null,
-      round: over ? roundNow : roundNext,
+      pass: roundOver ? passNow : passNext,
       // Whoever picks the turn up next has until this moment to act.
-      deadline: over ? null : deadlineFrom(room, action.at),
+      deadline: roundOver ? null : deadlineFrom(room, action.at),
     },
   }
 }
@@ -185,13 +191,24 @@ export function isTurnExpired(room, now = Date.now()) {
   return Boolean(d) && now > d && room.status === 'playing'
 }
 
-export function startRoom(room, cards, deps) {
+/**
+ * Deal one round: a fresh actor for everybody, scores for the round reset,
+ * running totals untouched. Used to open the game and to start each round
+ * after it.
+ */
+export function dealRound(room, cards, deps, { roundNo = 1 } = {}) {
   const { shuffle } = deps
   const order = room.order ?? []
   if (order.length < 3) throw new RoomError('too-few', 'You need at least 3 players.')
-  if (order.length > (cards?.length ?? 0)) throw new RoomError('deck-too-small', 'Deck too small.')
 
-  const dealt = shuffle(cards).slice(0, order.length)
+  // Identities do not repeat across rounds while the deck still has fresh
+  // ones; once it runs dry it starts over rather than refusing to deal.
+  const used = new Set(room.used ?? [])
+  let pool = (cards ?? []).filter((c) => !used.has(c.n))
+  if (pool.length < order.length) pool = [...(cards ?? [])]
+  if (pool.length < order.length) throw new RoomError('deck-too-small', 'Deck too small.')
+
+  const dealt = shuffle(pool).slice(0, order.length)
   const secrets = {}
   const progress = {}
   order.forEach((uid, i) => {
@@ -202,11 +219,43 @@ export function startRoom(room, cards, deps) {
   return {
     ...room,
     status: 'playing',
+    roundNo,
+    used: [...(room.used ?? []), ...dealt.map((c) => c.n)],
+    totals: room.totals ?? {},
     secrets,
     progress,
     history: [],
-    turn: { seat: 0, pending: null, round: 1, deadline: deadlineFrom(room) },
+    turn: { seat: 0, pending: null, pass: 1, deadline: deadlineFrom(room) },
   }
+}
+
+/** Opening the game is just dealing round one. */
+export function startRoom(room, cards, deps) {
+  return dealRound({ ...room, used: [], totals: {} }, cards, deps, { roundNo: 1 })
+}
+
+/** Add this round's scores to the running totals. */
+export function settleRound(room) {
+  const totals = { ...(room.totals ?? {}) }
+  for (const uid of room.order ?? []) {
+    totals[uid] = (totals[uid] ?? 0) + (progressFor(room.progress, uid).score ?? 0)
+  }
+  return totals
+}
+
+/** Cumulative table across every round played so far. */
+export function matchStandings(room) {
+  const totals = room.totals ?? {}
+  return (room.order ?? [])
+    .map((uid, seat) => ({
+      uid,
+      seat,
+      name: room.players?.[uid]?.name ?? '',
+      total: totals[uid] ?? 0,
+      round: progressFor(room.progress, uid).score ?? 0,
+      solved: progressFor(room.progress, uid).solved,
+    }))
+    .sort((a, b) => b.total - a.total || a.seat - b.seat)
 }
 
 

@@ -8,7 +8,7 @@ import Icon from '../../components/Icon.vue'
 
 const room = useRoomStore()
 
-const champion = computed(() => room.podium[0] ?? null)
+const champion = computed(() => room.matchTable[0] ?? null)
 const unfinished = computed(() =>
   room.order
     .filter((uid) => !room.room.progress?.[uid]?.solved)
@@ -39,13 +39,15 @@ onMounted(() => {
     </h1>
     <p v-if="champion" class="mt-1 text-center text-sm font-semibold text-white/75">
       {{ champion.uid === room.me ? 'You' : champion.name }} took it with
-      {{ champion.score }} points.
+      {{ champion.total }} points over {{ room.roundsTotal }} round{{
+        room.roundsTotal > 1 ? 's' : ''
+      }}.
     </p>
 
     <div class="card mt-5 p-4">
       <ol class="space-y-2.5">
         <li
-          v-for="(p, i) in room.podium"
+          v-for="(p, i) in room.matchTable"
           :key="p.uid"
           class="flex items-center gap-3 rounded-3xl px-3 py-3 animate-pop-in"
           :class="i === 0 ? 'bg-sunny/30' : 'bg-surface'"
@@ -58,10 +60,10 @@ onMounted(() => {
               {{ p.uid === room.me ? 'You' : p.name }}
             </p>
             <p class="text-xs font-semibold text-ink-faint">
-              {{ p.turns }} turn{{ p.turns === 1 ? '' : 's' }} · {{ p.questions }} question{{ p.questions === 1 ? '' : 's' }}
+              {{ p.total }} point{{ p.total === 1 ? '' : 's' }} across the match
             </p>
           </div>
-          <span class="font-display text-3xl font-bold text-violet-700">{{ p.score }}</span>
+          <span class="font-display text-3xl font-bold text-violet-700">{{ p.total }}</span>
         </li>
       </ol>
     </div>

@@ -9,7 +9,13 @@ import {
   maxFinishers,
   successorHost,
 } from '../lib/room.js'
-import { isTurnExpired, podiumRank, progressFor, worthNow } from '../lib/online.js'
+import {
+  isTurnExpired,
+  matchStandings,
+  podiumRank,
+  progressFor,
+  worthNow,
+} from '../lib/online.js'
 import { DECKS } from '../data/decks.js'
 import { sfx, setMuted } from '../lib/feedback.js'
 
@@ -29,6 +35,16 @@ function demoInUrl() {
   }
 }
 
+/** ?bots=2 shrinks the demo table. Handy for a quick look, and for tests. */
+function demoBots() {
+  try {
+    const n = Number(new URLSearchParams(location.search).get('bots'))
+    return Number.isFinite(n) && n >= 2 && n <= 7 ? n : 5
+  } catch {
+    return 5
+  }
+}
+
 /** A denied write means the whoamiRooms rules have not been published yet. */
 function isPermissionError(e) {
   const s = `${e?.code ?? ''} ${e?.message ?? ''}`.toLowerCase()
@@ -38,7 +54,7 @@ function isPermissionError(e) {
 export const useRoomStore = defineStore('room', {
   state: () => ({
     mode: 'online', // online | local
-    phase: 'home', // home | howto | lobby | game | over
+    phase: 'home', // home | howto | lobby | game | between | over
     myName: '',
     packs: ['stars', 'deep'],
     room: null,
@@ -140,7 +156,12 @@ export const useRoomStore = defineStore('room', {
       if (s.room?.status !== 'playing' || s.room?.turn?.pending) return false
       return this.isMyTurn || this.isHost
     },
-    roundNo: (s) => s.room?.turn?.round ?? 1,
+    roundNo: (s) => s.room?.roundNo ?? 1,
+    isLastRound(s) {
+      return this.roundNo >= this.roundsTotal
+    },
+    /** Running totals across every round, best first. */
+    matchTable: (s) => (s.room ? matchStandings(s.room) : []),
     roundsTotal: (s) => s.room?.settings?.rounds ?? s.settings.rounds,
     /** Whole seconds left on the current turn, or null when the timer is off. */
     secondsLeft(s) {
@@ -223,6 +244,7 @@ export const useRoomStore = defineStore('room', {
             myName: this.myName.trim() || 'You',
             packs: this.packs,
             settings: this.settings,
+            botCount: demoBots(),
           })
         : createFirebaseTransport()
     },
@@ -309,15 +331,25 @@ export const useRoomStore = defineStore('room', {
     },
 
     onRoom(room) {
-      const wasPlaying = this.room?.status === 'playing'
       this.room = room
       if (!room) return
       if (this.tab === 'chat') this.chatSeen = room.chat?.length ?? 0
       if (!hostIsAbsent(room.players, room.hostId)) this.hostGoneSince = 0
-      if (room.status === 'playing' && this.phase === 'lobby') this.phase = 'game'
-      if (room.status === 'done' && wasPlaying) {
-        this.phase = 'over'
-        sfx.solved()
+
+      // The screen follows the room's current state, not what it was a moment
+      // ago. Anything else strands a player who rejoins a finished game.
+      if (room.status === 'done') {
+        if (this.phase !== 'over') {
+          this.phase = 'over'
+          sfx.solved()
+        }
+      } else if (room.status === 'between') {
+        if (this.phase !== 'between') {
+          this.phase = 'between'
+          sfx.solved()
+        }
+      } else if (room.status === 'playing' && ['lobby', 'between'].includes(this.phase)) {
+        this.phase = 'game'
       }
     },
 
@@ -378,6 +410,10 @@ export const useRoomStore = defineStore('room', {
 
     kick(uid) {
       return this.guard(() => transport.kick(uid))
+    },
+
+    nextRound() {
+      return this.guard(() => transport.nextRound())
     },
 
     sendChat() {

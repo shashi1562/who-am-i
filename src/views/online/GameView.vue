@@ -48,8 +48,17 @@ const pendingAsker = computed(() =>
   room.pending ? (room.players[room.pending.askerUid]?.name ?? '') : '',
 )
 
-/** The history reads newest first — that is what people actually scan. */
-const feed = computed(() => [...room.history].reverse())
+/**
+ * Your own questions and answers, newest first — plus the moment somebody
+ * else cracked theirs, because the race is everybody's business. What other
+ * players were told is theirs to know, and only clutters your own deduction.
+ */
+const feed = computed(() =>
+  [...room.history]
+    .filter((h) => h.uid === room.me || (h.type === 'guess' && h.correct))
+    .reverse(),
+)
+const hiddenCount = computed(() => room.history.length - feed.value.length)
 
 function ago(at) {
   if (!at) return 'just now'
@@ -258,10 +267,10 @@ function submitGuess() {
       <template v-if="room.tab === 'history'">
         <div class="flex items-baseline justify-between">
           <h3 class="flex items-center gap-2 font-display text-lg font-bold text-ink">
-            <Icon name="clock" :size="20" class="text-violet-600" /> Question history
+            <Icon name="clock" :size="20" class="text-violet-600" /> Your questions
           </h3>
           <span class="text-xs font-semibold text-ink-faint">
-            {{ room.history.length }} entr{{ room.history.length === 1 ? 'y' : 'ies' }}
+            {{ feed.length }} entr{{ feed.length === 1 ? 'y' : 'ies' }}
           </span>
         </div>
 
@@ -313,7 +322,14 @@ function submitGuess() {
           </li>
         </ul>
         <p v-else class="mt-6 text-center text-sm font-semibold text-ink-faint">
-          Nothing asked yet. The first question is the hardest.
+          Nothing from you yet. The first question is the hardest.
+        </p>
+
+        <p
+          v-if="hiddenCount"
+          class="mt-3 border-t border-surface-sink pt-3 text-center text-xs font-semibold text-ink-faint"
+        >
+          {{ hiddenCount }} move{{ hiddenCount === 1 ? '' : 's' }} by other players hidden
         </p>
       </template>
 

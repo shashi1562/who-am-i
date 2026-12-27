@@ -48,6 +48,7 @@ import {
   applyAction,
   askQuestion,
   chatMessage,
+  dealRound,
   judgeGuess,
   kickPlayer,
   proposeGuess,
@@ -109,6 +110,9 @@ export function createFirebaseTransport() {
     status: 'lobby',
     hostId: null,
     settings: { rounds: 4, turnSeconds: 0 },
+    roundNo: 1,
+    used: [],
+    totals: {},
     players: {},
     progress: {},
     secrets: {},
@@ -164,6 +168,9 @@ export function createFirebaseTransport() {
         mirror.status = v?.status ?? 'lobby'
         mirror.hostId = v?.hostId ?? null
         mirror.settings = v?.settings ?? { rounds: 4, turnSeconds: 0 }
+        mirror.roundNo = v?.roundNo ?? 1
+        mirror.used = v?.used ?? []
+        mirror.totals = v?.totals ?? {}
         mirror.code = code
       }),
       child('players', (v) => {
@@ -230,7 +237,7 @@ export function createFirebaseTransport() {
       throw new RoomError('out-of-sync', 'That turn has already been played. Catching up…')
     }
 
-    const patch = { 'meta/status': next.status }
+    const patch = { 'meta/status': next.status, 'meta/totals': next.totals ?? {} }
     for (const uid of Object.keys(next.progress ?? {})) {
       patch[`progress/${uid}`] = next.progress[uid]
     }
@@ -315,9 +322,31 @@ export function createFirebaseTransport() {
       set(dbRef(db, `${INDEX}/${code}`), { at: Date.now() }).catch(() => {})
       await update(at(''), {
         'meta/status': 'playing',
+        'meta/roundNo': 1,
+        'meta/used': next.used ?? [],
+        'meta/totals': {},
         turn: next.turn,
         progress: next.progress,
         secrets: next.secrets,
+      })
+    },
+
+    /** Host deals the next round: new actors, scores carried, feed wiped. */
+    async nextRound() {
+      const packs = (await get(at('meta/packs'))).val() ?? ['stars', 'deep']
+      const cards = packs.flatMap((id) => DECKS[id]?.cards ?? [])
+      const next = dealRound({ ...mirror }, cards.length ? cards : DECKS.all.cards, deps, {
+        roundNo: (mirror.roundNo ?? 1) + 1,
+      })
+      await update(at(''), {
+        'meta/status': 'playing',
+        'meta/roundNo': next.roundNo,
+        'meta/used': next.used,
+        'meta/totals': next.totals ?? {},
+        turn: next.turn,
+        progress: next.progress,
+        secrets: next.secrets,
+        history: null,
       })
     },
 

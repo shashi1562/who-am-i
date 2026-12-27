@@ -8,6 +8,7 @@ import HowToOnline from './views/online/HowToOnline.vue'
 import LobbyView from './views/online/LobbyView.vue'
 import GameView from './views/online/GameView.vue'
 import GameOverView from './views/online/GameOverView.vue'
+import BetweenRounds from './views/online/BetweenRounds.vue'
 import SetupLocal from './views/local/SetupLocal.vue'
 import HowToLocal from './views/local/HowToLocal.vue'
 import TurnLocal from './views/local/TurnLocal.vue'
@@ -22,6 +23,7 @@ const onlineViews = {
   howto: HowToOnline,
   lobby: LobbyView,
   game: GameView,
+  between: BetweenRounds,
   over: GameOverView,
 }
 const localViews = {
@@ -37,7 +39,9 @@ const current = computed(() =>
   isLocal.value ? (localViews[game.phase] ?? SetupLocal) : (onlineViews[room.phase] ?? HomeOnline),
 )
 const viewKey = computed(() => (isLocal.value ? `local-${game.phase}` : room.phase))
-const inRoom = computed(() => !isLocal.value && ['lobby', 'game', 'over'].includes(room.phase))
+const inRoom = computed(() =>
+  !isLocal.value && ['lobby', 'game', 'between', 'over'].includes(room.phase),
+)
 const inLocalGame = computed(() => isLocal.value && game.phase !== 'setup')
 
 onMounted(() => {

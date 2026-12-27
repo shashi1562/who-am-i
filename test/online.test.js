@@ -14,8 +14,11 @@ import {
   seatOrder,
 } from '../src/lib/room.js'
 import {
+  MAX_PASSES,
   RoomError,
   chatMessage,
+  dealRound,
+  matchStandings,
   judgeGuess,
   proposeGuess,
   isTurnExpired,
@@ -262,25 +265,26 @@ describe('taking a turn', () => {
     }
   })
 
-  it('closes the room the moment the podium fills', () => {
+  it('closes the ROUND the moment enough players finish', () => {
     let r = room(['A', 'B', 'C', 'D'])
     for (let i = 0; i < 3; i++) {
       r = act(r, { by: uidOnTurn(r), type: 'guess', guess: 'x', correct: true })
     }
-    expect(r.status).toBe('done')
+    // More rounds remain, so the match pauses rather than ending.
+    expect(r.status).toBe('between')
     expect(podiumRank(r.order, r.progress, r.players)).toHaveLength(3)
   })
 
-  it('a 3-player room closes after two solve, leaving one unfinished', () => {
+  it('a 3-player round closes after two solve, leaving one unfinished', () => {
     let r = room()
     r = act(r, { by: uidOnTurn(r), type: 'guess', guess: 'x', correct: true })
     expect(r.status).toBe('playing')
     r = act(r, { by: uidOnTurn(r), type: 'guess', guess: 'x', correct: true })
-    expect(r.status).toBe('done')
+    expect(r.status).not.toBe('playing')
     expect(r.order.filter((u) => r.progress[u].solved)).toHaveLength(2)
   })
 
-  it('refuses any action once the room is done', () => {
+  it('refuses any action once the round is over', () => {
     let r = room()
     r = act(r, { by: uidOnTurn(r), type: 'guess', guess: 'x', correct: true })
     r = act(r, { by: uidOnTurn(r), type: 'guess', guess: 'x', correct: true })
@@ -398,27 +402,27 @@ describe('admin controls', () => {
   }
 
   describe('rounds', () => {
-    it('counts a round each time the table comes full circle', () => {
+    it('counts a pass each time the table comes full circle', () => {
       let r = roomWith(['A', 'B', 'C'])
-      expect(r.turn.round).toBe(1)
+      expect(r.turn.pass).toBe(1)
       r = act(r, { by: uidOnTurn(r), type: 'pass' })
       r = act(r, { by: uidOnTurn(r), type: 'pass' })
-      expect(r.turn.round).toBe(1)
+      expect(r.turn.pass).toBe(1)
       r = act(r, { by: uidOnTurn(r), type: 'pass' }) // wraps to seat 0
-      expect(r.turn.round).toBe(2)
+      expect(r.turn.pass).toBe(2)
     })
 
-    it('ends the game when the rounds the host set run out', () => {
-      let r = roomWith(['A', 'B', 'C'], { rounds: 2 })
-      for (let i = 0; i < 6 && r.status === 'playing'; i++) {
-        r = act(r, { by: uidOnTurn(r), type: 'pass' })
-      }
-      expect(r.status).toBe('done')
-      expect(r.turn.round).toBe(2)
+    it('the host setting counts rounds, not passes of the table', () => {
+      let r = roomWith(['A', 'B', 'C'], { rounds: 4 })
+      expect(r.roundNo).toBe(1)
+      r = act(r, { by: uidOnTurn(r), type: 'guess', guess: 'x', correct: true })
+      r = act(r, { by: uidOnTurn(r), type: 'guess', guess: 'x', correct: true })
+      expect(r.status).toBe('between')
+      expect(r.roundNo).toBe(1)
     })
 
-    it('still ends early if the podium fills first', () => {
-      let r = roomWith(['A', 'B', 'C', 'D'], { rounds: 9 })
+    it('a one-round match ends as soon as that round does', () => {
+      let r = roomWith(['A', 'B', 'C', 'D'], { rounds: 1 })
       for (let i = 0; i < 3; i++) {
         r = act(r, { by: uidOnTurn(r), type: 'guess', guess: 'x', correct: true })
       }
@@ -679,5 +683,106 @@ describe('host migration', () => {
     const order = ['a', 'b', 'c']
     const picks = order.map(() => successorHost(p, order, 'a'))
     expect(new Set(picks).size).toBe(1)
+  })
+})
+
+describe('a match of several rounds', () => {
+  const build = (names = ['A', 'B', 'C'], rounds = 3) => {
+    const players = {}
+    names.forEach((n, i) => (players[`u${i}`] = { name: n, joinedAt: i }))
+    const order = seatOrder(players)
+    return startRoom(
+      { status: 'lobby', hostId: 'u0', players, order, settings: { rounds, turnSeconds: 0 } },
+      CARDS,
+      deps,
+    )
+  }
+  // Three players: two solving ends the round.
+  const finishRound = (r) => {
+    while (r.status === 'playing') {
+      r = act(r, { by: uidOnTurn(r), type: 'guess', guess: 'x', correct: true })
+    }
+    return r
+  }
+
+  it('pauses between rounds instead of ending the match', () => {
+    let r = build(['A', 'B', 'C'], 3)
+    expect(r.roundNo).toBe(1)
+    r = finishRound(r)
+    expect(r.status).toBe('between')
+    expect(r.status).not.toBe('done')
+  })
+
+  it('only finishes once the last round is played', () => {
+    let r = build(['A', 'B', 'C'], 2)
+    r = finishRound(r)
+    expect(r.status).toBe('between')
+    r = dealRound(r, CARDS, deps, { roundNo: 2 })
+    r = finishRound(r)
+    expect(r.status).toBe('done')
+    expect(r.roundNo).toBe(2)
+  })
+
+  it('carries scores from one round to the next', () => {
+    let r = build(['A', 'B', 'C'], 3)
+    r = finishRound(r)
+    const afterOne = { ...r.totals }
+    expect(Object.values(afterOne).some((v) => v > 0)).toBe(true)
+
+    r = dealRound(r, CARDS, deps, { roundNo: 2 })
+    expect(r.totals).toEqual(afterOne) // carried, not reset
+    expect(Object.values(r.progress).every((p) => p.score === 0)).toBe(true)
+    r = finishRound(r)
+    for (const uid of r.order) expect(r.totals[uid]).toBeGreaterThanOrEqual(afterOne[uid] ?? 0)
+  })
+
+  it('deals everybody a brand new actor each round', () => {
+    let r = build(['A', 'B', 'C'], 3)
+    const first = r.order.map((u) => r.secrets[u].actor)
+    r = dealRound(finishRound(r), CARDS, deps, { roundNo: 2 })
+    const second = r.order.map((u) => r.secrets[u].actor)
+    expect(second.some((a) => first.includes(a))).toBe(false)
+    expect(new Set(second).size).toBe(3)
+  })
+
+  it('wipes the feed and the solved flags for the new round', () => {
+    let r = build(['A', 'B', 'C'], 3)
+    r = dealRound(finishRound(r), CARDS, deps, { roundNo: 2 })
+    expect(r.history).toEqual([])
+    expect(Object.values(r.progress).every((p) => !p.solved)).toBe(true)
+    expect(r.turn).toMatchObject({ seat: 0, pending: null, pass: 1 })
+  })
+
+  it('ends a round nobody solves rather than running for ever', () => {
+    let r = build(['A', 'B', 'C'], 3)
+    for (let i = 0; i < 200 && r.status === 'playing'; i++) {
+      r = act(r, { by: uidOnTurn(r), type: 'pass' })
+    }
+    expect(r.status).toBe('between')
+    expect(r.turn.pass).toBeLessThanOrEqual(MAX_PASSES + 1)
+  })
+
+  it('ranks the match on totals, not on the round just played', () => {
+    const room = {
+      order: ['a', 'b'],
+      players: { a: { name: 'A' }, b: { name: 'B' } },
+      totals: { a: 30, b: 12 },
+      progress: { a: { score: 0 }, b: { score: 14 } },
+    }
+    expect(matchStandings(room).map((p) => p.name)).toEqual(['A', 'B'])
+    expect(matchStandings(room)[0]).toMatchObject({ total: 30, round: 0 })
+  })
+
+  it('does not repeat an identity across rounds', () => {
+    let r = build(['A', 'B', 'C'], 4)
+    const seen = new Set(r.order.map((u) => r.secrets[u].actor))
+    for (let n = 2; n <= 4; n++) {
+      r = dealRound(finishRound(r), CARDS, deps, { roundNo: n })
+      for (const u of r.order) {
+        expect(seen.has(r.secrets[u].actor)).toBe(false)
+        seen.add(r.secrets[u].actor)
+      }
+    }
+    expect(seen.size).toBe(12)
   })
 })
