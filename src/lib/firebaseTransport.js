@@ -178,15 +178,22 @@ export function createFirebaseTransport() {
     code = roomCode
     const meta = await get(at('meta'))
     if (!meta.exists()) throw new RoomError('no-room', `No room with the code ${roomCode}.`)
-    if (meta.val().status !== 'lobby') {
+
+    const players = (await get(at('players'))).val() ?? {}
+    const alreadyIn = Boolean(players[me])
+
+    // Somebody who is already in the room is reconnecting, not joining: a
+    // refreshed phone must be able to get back to the game it is in.
+    if (meta.val().status !== 'lobby' && !alreadyIn) {
       throw new RoomError('in-progress', 'That game has already started.')
     }
-    const players = (await get(at('players'))).val() ?? {}
-    if (!players[me] && Object.keys(players).length >= 8) {
+    if (!alreadyIn && Object.keys(players).length >= 8) {
       throw new RoomError('full', 'That room is full.')
     }
+
     await set(at(`players/${me}`), {
-      name: String(name || 'Player').slice(0, 14),
+      // A reconnecting player keeps the name and seat they already had.
+      name: alreadyIn ? players[me].name : String(name || 'Player').slice(0, 14),
       joinedAt: players[me]?.joinedAt ?? Date.now(),
       online: true,
     })

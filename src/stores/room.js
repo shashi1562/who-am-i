@@ -8,6 +8,7 @@ import { DECKS } from '../data/decks.js'
 import { sfx, setMuted } from '../lib/feedback.js'
 
 const PREFS = 'who-am-i:online:v1'
+const LAST_ROOM = 'who-am-i:room:v1'
 
 let transport = null
 let clock = null
@@ -151,6 +152,7 @@ export const useRoomStore = defineStore('room', {
         if (typeof p?.muted === 'boolean') this.setMute(p.muted)
       if (p?.settings) this.settings = { ...this.settings, ...p.settings }
       this.startClock()
+      this.resume()
       } catch {
         /* nothing saved, or storage unavailable */
       }
@@ -216,6 +218,47 @@ export const useRoomStore = defineStore('room', {
         : createFirebaseTransport()
     },
 
+    rememberRoom(code) {
+      try {
+        code ? localStorage.setItem(LAST_ROOM, code) : localStorage.removeItem(LAST_ROOM)
+      } catch {
+        /* private mode */
+      }
+    },
+
+    /**
+     * A refreshed phone should land back in the game it was in, not on the
+     * home screen. Anonymous sign-in keeps the same uid across a reload, so
+     * the room still knows who we are.
+     */
+    async resume() {
+      if (demoInUrl()) return
+      let code = null
+      try {
+        code = localStorage.getItem(LAST_ROOM)
+      } catch {
+        return
+      }
+      if (!isValidRoomCode(code ?? '')) return
+      this.busy = true
+      try {
+        transport = this.newTransport()
+        transport.subscribe((r) => this.onRoom(r))
+        this.startClock()
+        await transport.join(code, this.myName.trim() || 'Player')
+        this.me = transport.me
+        this.phase = this.room?.status === 'lobby' ? 'lobby' : 'game'
+      } catch {
+        // The room is gone, or we were removed from it. Start fresh, quietly:
+        // this runs on load, so an error toast here would be baffling.
+        this.rememberRoom(null)
+        this.teardown()
+        this.phase = 'home'
+      } finally {
+        this.busy = false
+      }
+    },
+
     async host() {
       this.save()
       this.teardown()
@@ -251,7 +294,8 @@ export const useRoomStore = defineStore('room', {
         this.startClock()
         await transport.join(code, this.myName.trim() || 'Player')
         this.me = transport.me
-        this.phase = 'lobby'
+        this.rememberRoom(code)
+        this.phase = this.room?.status === 'lobby' ? 'lobby' : 'game'
       })
     },
 
@@ -393,6 +437,7 @@ export const useRoomStore = defineStore('room', {
     },
 
     leave() {
+      this.rememberRoom(null)
       this.teardown()
       this.phase = 'home'
     },
