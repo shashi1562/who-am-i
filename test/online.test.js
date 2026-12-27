@@ -12,7 +12,10 @@ import {
 } from '../src/lib/room.js'
 import {
   RoomError,
+  answerPending,
   applyAction,
+  askQuestion,
+  voidPending,
   podiumRank,
   progressFor,
   startRoom,
@@ -275,5 +278,86 @@ describe('taking a turn', () => {
     let r = room()
     r = act(r, { by: uidOnTurn(r), type: 'ask', question: 'x'.repeat(400), answer: 'yes' })
     expect(r.history[0].question.length).toBe(140)
+  })
+})
+
+describe('the ask handshake', () => {
+  const ask = (r, over) =>
+    askQuestion(r, { by: uidOnTurn(r), question: 'Am I a hero?', answererUid: r.order[1], ...over })
+
+  it('putting a question out does not yet spend the turn', () => {
+    let r = room()
+    const by = uidOnTurn(r)
+    r = ask(r)
+    expect(r.turn.pending).toMatchObject({ question: 'Am I a hero?', askerUid: by })
+    expect(progressFor(r.progress, by).turns).toBe(0)
+    expect(r.history).toHaveLength(0)
+  })
+
+  it('only the designated answerer may answer it', () => {
+    let r = room()
+    r = ask(r)
+    expect(() => answerPending(r, { by: r.order[2], answer: 'yes' }, deps)).toThrow(/someone else/i)
+  })
+
+  it('answering commits the question and passes the turn on', () => {
+    let r = room()
+    const by = uidOnTurn(r)
+    r = ask(r)
+    r = answerPending(r, { by: r.order[1], answer: 'no' }, deps)
+    expect(r.turn.pending).toBeNull()
+    expect(r.history.at(-1)).toMatchObject({ question: 'Am I a hero?', answer: 'no' })
+    expect(progressFor(r.progress, by).turns).toBe(1)
+    expect(r.turn.seat).toBe(1)
+  })
+
+  it('voiding leaves no trace and costs the asker nothing', () => {
+    let r = room()
+    const by = uidOnTurn(r)
+    r = ask(r)
+    r = voidPending(r, { by: r.order[1] })
+    expect(r.turn.pending).toBeNull()
+    expect(r.history).toHaveLength(0)
+    expect(progressFor(r.progress, by).turns).toBe(0)
+    expect(uidOnTurn(r)).toBe(by)
+  })
+
+  it('refuses a second question while one is still out', () => {
+    let r = room()
+    r = ask(r)
+    expect(() => ask(r)).toThrow(/already/i)
+  })
+
+  it('blocks guessing while a question is awaiting an answer', () => {
+    let r = room()
+    r = ask(r)
+    expect(() => act(r, { by: uidOnTurn(r), type: 'guess', guess: 'x', correct: true })).toThrow(
+      /wait/i,
+    )
+  })
+
+  it('will not let a player answer their own question', () => {
+    const r = room()
+    const by = uidOnTurn(r)
+    expect(() => askQuestion(r, { by, question: 'q', answererUid: by })).toThrow(/someone else/i)
+  })
+})
+
+describe('firebase safety', () => {
+  it('never produces an undefined value anywhere in the room', () => {
+    let r = room()
+    r = askQuestion(r, { by: uidOnTurn(r), question: 'q', answererUid: r.order[1] })
+    r = answerPending(r, { by: r.order[1], answer: 'yes' }, deps)
+    r = act(r, { by: uidOnTurn(r), type: 'film' })
+    r = act(r, { by: uidOnTurn(r), type: 'guess', guess: 'x', correct: true })
+
+    const walk = (v, path = 'room') => {
+      if (v === undefined) throw new Error(`undefined at ${path}`)
+      if (v && typeof v === 'object') {
+        for (const [k, child] of Object.entries(v)) walk(child, `${path}.${k}`)
+      }
+    }
+    expect(() => walk(r)).not.toThrow()
+    expect(r.turn.pending).toBeNull()
   })
 })

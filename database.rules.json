@@ -29,7 +29,7 @@
 
         "secrets": {
           "$uid": {
-            ".read": "auth != null && auth.uid != $uid"
+            ".read": "auth != null && (auth.uid != $uid || root.child('whoamiRooms').child($code).child('meta/status').val() == 'done')"
           }
         }
       }

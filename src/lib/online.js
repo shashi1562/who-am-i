@@ -55,6 +55,9 @@ export class RoomError extends Error {
  */
 export function assertCanAct(room, action) {
   if (!room || room.status !== 'playing') throw new RoomError('not-playing', 'The game is not running.')
+  if (room.turn?.pending && action.type !== 'ask') {
+    throw new RoomError('awaiting-answer', 'Wait for your question to be answered.')
+  }
   const order = room.order ?? []
   const activeUid = order[room.turn?.seat ?? -1]
   if (!activeUid) throw new RoomError('no-turn', 'Nobody is on turn.')
@@ -139,8 +142,12 @@ export function applyAction(room, action, deps) {
     history: [...(room.history ?? []), entry],
     status: over ? 'done' : 'playing',
     // When the game ends the seat stops moving, so the final screen can show
-    // who was on turn when the podium filled.
-    turn: over ? room.turn : { seat: nextSeat(order, progress, seat) ?? seat },
+    // who was on turn when the podium filled. `pending` is always written
+    // explicitly — Firebase rejects undefined, so it must be null, never absent.
+    turn: {
+      seat: over ? seat : (nextSeat(order, progress, seat) ?? seat),
+      pending: null,
+    },
   }
 }
 
@@ -159,5 +166,60 @@ export function startRoom(room, cards, deps) {
     progress[uid] = blankProgress()
   })
 
-  return { ...room, status: 'playing', secrets, progress, history: [], turn: { seat: 0 } }
+  return {
+    ...room,
+    status: 'playing',
+    secrets,
+    progress,
+    history: [],
+    turn: { seat: 0, pending: null },
+  }
+}
+
+
+/**
+ * Step one of a question: the player on turn puts it to the room. This does
+ * not spend the turn — the turn is only consumed once somebody answers, so a
+ * question nobody can answer costs nothing.
+ */
+export function askQuestion(room, { by, question, answererUid, at = 0 }) {
+  if (!room || room.status !== 'playing') throw new RoomError('not-playing', 'The game is not running.')
+  const activeUid = (room.order ?? [])[room.turn?.seat ?? -1]
+  if (!activeUid || by !== activeUid) throw new RoomError('not-your-turn', 'It is not your turn.')
+  if (room.turn?.pending) throw new RoomError('already-asking', 'You already have a question out.')
+  const text = String(question ?? '').trim()
+  if (!text) throw new RoomError('empty-question', 'Type the question you asked.')
+  if (!answererUid || answererUid === by) throw new RoomError('bad-answerer', 'Someone else must answer.')
+
+  return {
+    ...room,
+    turn: { ...room.turn, pending: { question: text.slice(0, 140), askerUid: by, answererUid, at } },
+  }
+}
+
+/** Step two: the designated answerer says yes or no, and the turn is spent. */
+export function answerPending(room, { by, answer, at = 0 }, deps) {
+  const pending = room?.turn?.pending
+  if (!pending) throw new RoomError('nothing-pending', 'There is no question waiting.')
+  if (by !== pending.answererUid) throw new RoomError('not-answerer', 'Someone else is answering.')
+  if (!ANSWERS.includes(answer)) throw new RoomError('bad-answer', 'The answer must be yes or no.')
+
+  const cleared = { ...room, turn: { ...room.turn, pending: null } }
+  return applyAction(
+    cleared,
+    { by: pending.askerUid, type: 'ask', question: pending.question, answer, at },
+    deps,
+  )
+}
+
+/**
+ * The escape hatch for a question that cannot honestly be answered yes or no.
+ * It leaves no trace in the history and costs the asker nothing, which is what
+ * keeps the recorded answers strictly binary without forcing anyone to lie.
+ */
+export function voidPending(room, { by }) {
+  const pending = room?.turn?.pending
+  if (!pending) throw new RoomError('nothing-pending', 'There is no question waiting.')
+  if (by !== pending.answererUid) throw new RoomError('not-answerer', 'Someone else is answering.')
+  return { ...room, turn: { ...room.turn, pending: null } }
 }

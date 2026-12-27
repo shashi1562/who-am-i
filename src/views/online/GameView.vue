@@ -1,0 +1,400 @@
+<script setup>
+import { computed, ref } from 'vue'
+import { useRoomStore } from '../../stores/room.js'
+import PopButton from '../../components/PopButton.vue'
+import PlayerAvatar from '../../components/PlayerAvatar.vue'
+
+const room = useRoomStore()
+const draft = ref('')
+const guessDraft = ref('')
+
+const TABS = [
+  { id: 'players', icon: '👥', label: 'Players' },
+  { id: 'history', icon: '🕐', label: 'History' },
+  { id: 'board', icon: '🏆', label: 'Leaderboard' },
+]
+
+const activeName = computed(() => room.players[room.activeUid]?.name ?? '')
+const pendingAsker = computed(() =>
+  room.pending ? (room.players[room.pending.askerUid]?.name ?? '') : '',
+)
+
+/** The history reads newest first — that is what people actually scan. */
+const feed = computed(() => [...room.history].reverse())
+
+function ago(at) {
+  if (!at) return 'just now'
+  const s = Math.max(0, Math.round((Date.now() - at) / 1000))
+  if (s < 60) return `${s}s ago`
+  return `${Math.round(s / 60)}m ago`
+}
+
+function submitAsk() {
+  const q = draft.value.trim()
+  if (!q) return
+  room.ask(q)
+  draft.value = ''
+}
+
+function submitGuess() {
+  const g = guessDraft.value.trim()
+  if (!g) return
+  room.guess(g)
+  guessDraft.value = ''
+}
+</script>
+
+<template>
+  <div class="flex flex-1 flex-col pb-24">
+    <!-- Player strip -->
+    <div class="-mx-4 overflow-x-auto px-4 no-bar">
+      <div class="flex w-max gap-3 pb-1">
+        <div
+          v-for="uid in room.order"
+          :key="uid"
+          class="flex w-[72px] flex-col items-center gap-1"
+        >
+          <div class="relative">
+            <PlayerAvatar
+              :seed="uid"
+              :size="54"
+              :ring="
+                room.room.progress?.[uid]?.solved
+                  ? 'done'
+                  : uid === room.activeUid
+                    ? 'turn'
+                    : ''
+              "
+            />
+            <span
+              v-if="uid === room.activeUid"
+              class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-md bg-sunny px-1.5 py-px font-display text-[0.6rem] font-bold text-ink"
+              >TURN</span
+            >
+            <span
+              v-else-if="room.room.progress?.[uid]?.solved"
+              class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-md bg-grass px-1.5 py-px font-display text-[0.6rem] font-bold text-white"
+              >DONE</span
+            >
+          </div>
+          <p class="mt-1 w-full truncate text-center font-display text-xs font-semibold text-white">
+            {{ uid === room.me ? 'You' : room.players[uid]?.name }}
+          </p>
+          <p class="font-display text-xs font-bold text-sunny">
+            ★ {{ room.room.progress?.[uid]?.score ?? 0 }}
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Turn card -->
+    <div class="card mt-4 p-4">
+      <template v-if="room.isMyTurn">
+        <div class="flex items-center justify-between">
+          <h2 class="font-display text-2xl font-bold text-coral">Your turn!</h2>
+          <span class="pill bg-surface-sink text-violet-700">
+            ★ worth {{ room.myWorth }}
+          </span>
+        </div>
+
+        <p v-if="room.pending" class="mt-3 rounded-2xl bg-surface px-3 py-2.5 text-sm font-semibold text-ink-soft">
+          Waiting on {{ room.players[room.pending.answererUid]?.name }} to answer
+          “{{ room.pending.question }}”…
+        </p>
+
+        <template v-else>
+          <div class="mt-3 grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              class="rounded-2xl bg-sky p-3 text-left text-white shadow-[0_5px_0_theme(colors.sky.deep)] transition active:translate-y-[3px] active:shadow-[0_2px_0_theme(colors.sky.deep)]"
+              @click="room.composing = true"
+            >
+              <span class="grid h-8 w-8 place-items-center rounded-xl bg-white/25 font-bold">?</span>
+              <p class="mt-2 font-display text-base font-bold leading-tight">Ask question</p>
+              <p class="mt-0.5 text-xs leading-snug text-white/85">Costs 1 point</p>
+            </button>
+            <button
+              type="button"
+              class="rounded-2xl bg-tangerine p-3 text-left text-white shadow-[0_5px_0_theme(colors.tangerine.deep)] transition active:translate-y-[3px] active:shadow-[0_2px_0_theme(colors.tangerine.deep)]"
+              @click="room.guessing = true"
+            >
+              <span class="grid h-8 w-8 place-items-center rounded-xl bg-white/25">💡</span>
+              <p class="mt-2 font-display text-base font-bold leading-tight">Make a guess</p>
+              <p class="mt-0.5 text-xs leading-snug text-white/85">Wrong costs 2</p>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            class="mt-2.5 w-full rounded-2xl bg-surface py-2.5 font-display text-sm font-bold text-violet-700 disabled:opacity-40"
+            :disabled="room.filmsLeft <= 0"
+            @click="room.showFilm()"
+          >
+            🎞️ Reveal one of my films · costs 3
+          </button>
+        </template>
+      </template>
+
+      <template v-else>
+        <div class="flex items-center gap-3">
+          <PlayerAvatar :seed="room.activeUid ?? 'x'" :size="42" ring="turn" />
+          <div class="min-w-0">
+            <h2 class="truncate font-display text-xl font-bold text-ink">
+              {{ activeName }}'s turn
+            </h2>
+            <p class="text-sm font-semibold text-ink-soft">
+              {{ room.pending ? 'Question on the table' : 'Thinking…' }}
+            </p>
+          </div>
+        </div>
+        <p class="mt-3 rounded-2xl bg-surface px-3 py-2.5 text-sm font-semibold text-ink-soft">
+          {{ room.placesLeft }} place{{ room.placesLeft === 1 ? '' : 's' }} left on the podium.
+        </p>
+      </template>
+    </div>
+
+    <!-- My revealed films -->
+    <div v-if="room.myFilms.length" class="card mt-3 p-4">
+      <h3 class="font-display text-sm font-bold uppercase tracking-wide text-ink-faint">
+        Films you paid for
+      </h3>
+      <div class="mt-2 flex flex-wrap gap-2">
+        <span
+          v-for="f in room.myFilms"
+          :key="f"
+          class="rounded-full bg-violet-500 px-3 py-1 font-display text-sm font-semibold text-white"
+          >{{ f }}</span
+        >
+      </div>
+    </div>
+
+    <!-- Tab panes -->
+    <div class="card mt-3 flex-1 p-4">
+      <template v-if="room.tab === 'history'">
+        <div class="flex items-baseline justify-between">
+          <h3 class="font-display text-lg font-bold text-ink">🕐 Question history</h3>
+          <span class="text-xs font-semibold text-ink-faint">
+            {{ room.history.length }} entr{{ room.history.length === 1 ? 'y' : 'ies' }}
+          </span>
+        </div>
+
+        <ul v-if="feed.length" class="mt-3 divide-y divide-surface-sink">
+          <li v-for="(h, i) in feed" :key="i" class="flex items-start gap-3 py-2.5">
+            <PlayerAvatar :seed="h.uid" :size="36" />
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-bold text-violet-600">
+                {{ h.uid === room.me ? 'You' : h.name }}
+                <span class="font-semibold text-ink-faint">· {{ ago(h.at) }}</span>
+              </p>
+              <p v-if="h.type === 'ask'" class="font-display text-base font-semibold text-ink">
+                {{ h.question }}
+              </p>
+              <p v-else-if="h.type === 'film'" class="font-display text-base font-semibold text-ink">
+                🎞️ Revealed a film — {{ h.film }}
+              </p>
+              <p v-else class="font-display text-base font-semibold text-ink">
+                💡 Guessed “{{ h.guess }}”
+              </p>
+            </div>
+            <span
+              v-if="h.type === 'ask'"
+              class="shrink-0 rounded-full px-3 py-1 font-display text-sm font-bold text-white"
+              :class="h.answer === 'yes' ? 'bg-grass' : 'bg-coral'"
+              >{{ h.answer === 'yes' ? '✓ YES' : '✕ NO' }}</span
+            >
+            <span
+              v-else-if="h.type === 'guess'"
+              class="shrink-0 rounded-full px-3 py-1 font-display text-sm font-bold text-white"
+              :class="h.correct ? 'bg-grass' : 'bg-coral'"
+              >{{ h.correct ? '✓ GOT IT' : '✕ NOPE' }}</span
+            >
+          </li>
+        </ul>
+        <p v-else class="mt-6 text-center text-sm font-semibold text-ink-faint">
+          Nothing asked yet. The first question is the hardest.
+        </p>
+      </template>
+
+      <template v-else-if="room.tab === 'players'">
+        <h3 class="font-display text-lg font-bold text-ink">👥 Players</h3>
+        <ul class="mt-3 space-y-2">
+          <li
+            v-for="uid in room.order"
+            :key="uid"
+            class="flex items-center gap-3 rounded-2xl bg-surface px-3 py-2.5"
+          >
+            <PlayerAvatar :seed="uid" :size="40" />
+            <div class="min-w-0 flex-1">
+              <p class="truncate font-display text-base font-semibold text-ink">
+                {{ uid === room.me ? 'You' : room.players[uid]?.name }}
+              </p>
+              <p class="text-xs font-semibold text-ink-faint">
+                {{ room.room.progress?.[uid]?.turns ?? 0 }}
+                turn{{ (room.room.progress?.[uid]?.turns ?? 0) === 1 ? '' : 's' }} ·
+                {{ room.room.progress?.[uid]?.questions ?? 0 }}
+                question{{ (room.room.progress?.[uid]?.questions ?? 0) === 1 ? '' : 's' }}
+              </p>
+            </div>
+            <!-- Their card is shown to everyone but them; mine stays hidden. -->
+            <span
+              v-if="uid !== room.me"
+              class="shrink-0 rounded-full bg-violet-500 px-3 py-1 font-display text-sm font-bold text-white"
+              >{{ room.secretOf(uid)?.actor }}</span
+            >
+            <span
+              v-else
+              class="shrink-0 rounded-full bg-surface-sink px-3 py-1 font-display text-sm font-bold text-ink-faint"
+              >🙈 hidden</span
+            >
+          </li>
+        </ul>
+      </template>
+
+      <template v-else>
+        <h3 class="font-display text-lg font-bold text-ink">🏆 Leaderboard</h3>
+        <ol class="mt-3 space-y-2">
+          <li
+            v-for="(p, i) in room.standings"
+            :key="p.uid"
+            class="flex items-center gap-3 rounded-2xl px-3 py-2.5"
+            :class="i === 0 ? 'bg-sunny/25' : 'bg-surface'"
+          >
+            <span class="w-5 font-display text-lg font-bold text-ink-faint">{{ i + 1 }}</span>
+            <PlayerAvatar :seed="p.uid" :size="36" />
+            <span class="min-w-0 flex-1 truncate font-display text-base font-semibold text-ink">
+              {{ p.uid === room.me ? 'You' : p.name }}
+            </span>
+            <span v-if="p.solved" class="text-xs font-bold text-grass">SOLVED</span>
+            <span class="font-display text-xl font-bold text-violet-700">{{ p.score }}</span>
+          </li>
+        </ol>
+      </template>
+    </div>
+
+    <!-- Answer sheet -->
+    <Transition
+      enter-active-class="transition duration-300"
+      enter-from-class="translate-y-full"
+      leave-active-class="transition duration-200"
+      leave-to-class="translate-y-full"
+    >
+      <div
+        v-if="room.iAnswer"
+        class="fixed inset-x-0 bottom-0 z-40 rounded-t-4xl bg-ink-deep p-4 pb-6 shadow-float safe-b"
+      >
+        <div class="mx-auto mb-3 h-1.5 w-12 rounded-full bg-white/25" />
+        <div class="flex items-start gap-3">
+          <PlayerAvatar :seed="room.pending.askerUid" :size="44" />
+          <div class="min-w-0 flex-1">
+            <p class="text-xs font-bold text-sunny">
+              {{ pendingAsker }} is asking about their identity
+            </p>
+            <p class="mt-0.5 font-display text-lg font-bold leading-snug text-white">
+              “{{ room.pending.question }}”
+            </p>
+          </div>
+          <span class="shrink-0 rounded-lg bg-sunny px-2 py-1 text-center font-display text-xs font-bold leading-tight text-ink">
+            YOU<br />ANSWER
+          </span>
+        </div>
+        <div class="mt-4 grid grid-cols-2 gap-3">
+          <PopButton tone="grass" size="lg" @click="room.answer('yes')">✓ Yes</PopButton>
+          <PopButton tone="coral" size="lg" @click="room.answer('no')">✕ No</PopButton>
+        </div>
+        <button
+          type="button"
+          class="mt-3 w-full text-center text-sm font-semibold text-white/50 underline-offset-4 hover:underline"
+          @click="room.skipAnswer()"
+        >
+          Can't answer that yes or no — ask again
+        </button>
+      </div>
+    </Transition>
+
+    <!-- Ask sheet -->
+    <Transition
+      enter-active-class="transition duration-300"
+      enter-from-class="translate-y-full"
+      leave-active-class="transition duration-200"
+      leave-to-class="translate-y-full"
+    >
+      <div
+        v-if="room.composing"
+        class="fixed inset-x-0 bottom-0 z-40 rounded-t-4xl bg-white p-4 pb-6 shadow-float safe-b"
+      >
+        <div class="mx-auto mb-3 h-1.5 w-12 rounded-full bg-surface-sink" />
+        <h3 class="font-display text-xl font-bold text-ink">Ask the room</h3>
+        <p class="mt-1 text-sm text-ink-soft">
+          It has to be answerable with yes or no.
+          <strong>{{ room.players[room.answererUid]?.name }}</strong> will answer.
+        </p>
+        <input
+          v-model="draft"
+          type="text"
+          maxlength="140"
+          placeholder="Am I still acting?"
+          class="mt-3 h-12 w-full rounded-2xl border-2 border-surface-sink bg-surface px-4 font-body text-base font-semibold text-ink placeholder:font-normal placeholder:text-ink-faint focus:border-violet-500 focus:outline-none"
+          @keyup.enter="submitAsk"
+        />
+        <div class="mt-3 grid grid-cols-[1fr_auto] gap-2.5">
+          <PopButton tone="sky" size="md" :disabled="!draft.trim()" @click="submitAsk">
+            Ask it
+          </PopButton>
+          <PopButton tone="lilac" size="md" @click="room.composing = false">Cancel</PopButton>
+        </div>
+      </div>
+    </Transition>
+
+    <!-- Guess sheet -->
+    <Transition
+      enter-active-class="transition duration-300"
+      enter-from-class="translate-y-full"
+      leave-active-class="transition duration-200"
+      leave-to-class="translate-y-full"
+    >
+      <div
+        v-if="room.guessing"
+        class="fixed inset-x-0 bottom-0 z-40 rounded-t-4xl bg-white p-4 pb-6 shadow-float safe-b"
+      >
+        <div class="mx-auto mb-3 h-1.5 w-12 rounded-full bg-surface-sink" />
+        <h3 class="font-display text-xl font-bold text-ink">Who are you?</h3>
+        <p class="mt-1 text-sm text-ink-soft">
+          Right and you bank {{ room.myWorth }} points. Wrong costs 2 and the turn.
+        </p>
+        <input
+          v-model="guessDraft"
+          type="text"
+          maxlength="60"
+          placeholder="Name the actor"
+          class="mt-3 h-12 w-full rounded-2xl border-2 border-surface-sink bg-surface px-4 font-body text-base font-semibold text-ink placeholder:font-normal placeholder:text-ink-faint focus:border-violet-500 focus:outline-none"
+          @keyup.enter="submitGuess"
+        />
+        <div class="mt-3 grid grid-cols-[1fr_auto] gap-2.5">
+          <PopButton tone="tangerine" size="md" :disabled="!guessDraft.trim()" @click="submitGuess">
+            That's me
+          </PopButton>
+          <PopButton tone="lilac" size="md" @click="room.guessing = false">Cancel</PopButton>
+        </div>
+      </div>
+    </Transition>
+
+    <!-- Bottom tabs -->
+    <nav
+      class="fixed inset-x-0 bottom-0 z-30 border-t border-surface-sink bg-white/95 backdrop-blur safe-b"
+    >
+      <div class="mx-auto flex max-w-[30rem] items-stretch justify-around px-2 pt-2">
+        <button
+          v-for="t in TABS"
+          :key="t.id"
+          type="button"
+          class="flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 transition"
+          :class="room.tab === t.id ? 'bg-surface text-violet-700' : 'text-ink-faint'"
+          @click="room.tab = t.id"
+        >
+          <span class="text-lg leading-none">{{ t.icon }}</span>
+          <span class="font-display text-xs font-semibold">{{ t.label }}</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+</template>

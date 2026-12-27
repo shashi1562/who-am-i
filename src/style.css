@@ -3,37 +3,16 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.42'/%3E%3C/svg%3E");
-  }
-
   html {
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
-    @apply bg-ink-900 font-body text-paper antialiased;
+    @apply bg-surface font-body text-ink antialiased;
     margin: 0;
     min-height: 100svh;
     overscroll-behavior-y: none;
-    background-image:
-      radial-gradient(ellipse 120% 80% at 50% -10%, rgba(247, 168, 27, 0.16), transparent 60%),
-      radial-gradient(ellipse 90% 60% at 10% 110%, rgba(226, 62, 46, 0.14), transparent 65%),
-      radial-gradient(ellipse 80% 60% at 95% 85%, rgba(23, 154, 152, 0.1), transparent 60%);
-    background-attachment: fixed;
-  }
-
-  /* Paper grain over everything, never in the way of a tap. */
-  body::after {
-    content: '';
-    position: fixed;
-    inset: 0;
-    background-image: var(--grain);
-    opacity: 0.32;
-    mix-blend-mode: overlay;
-    pointer-events: none;
-    z-index: 60;
   }
 
   button {
@@ -42,80 +21,79 @@
   }
 
   :focus-visible {
-    outline: 3px solid theme('colors.marigold.light');
+    outline: 3px solid theme('colors.sunny.DEFAULT');
     outline-offset: 3px;
   }
 
   ::selection {
-    background: theme('colors.marigold.DEFAULT');
-    color: theme('colors.ink.900');
+    background: theme('colors.sunny.DEFAULT');
+    color: theme('colors.ink.DEFAULT');
   }
 }
 
 @layer components {
-  /* Halftone dot field — the screen-printed poster tell. */
-  .halftone {
-    background-image: radial-gradient(circle at center, currentColor 1.1px, transparent 1.2px);
-    background-size: 9px 9px;
+  /* The violet sky every screen sits under. Fixed so it never scrolls away. */
+  .sky-bg {
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    background:
+      radial-gradient(120% 70% at 85% 8%, #C44FD0 0%, transparent 55%),
+      linear-gradient(170deg, #7C5CE6 0%, #6D45DE 42%, #5B36C4 100%);
+  }
+
+  /* Dot grid, the way kids' game UIs always do it. */
+  .sky-dots {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.16) 1.4px, transparent 1.5px);
+    background-size: 26px 26px;
+    -webkit-mask-image: linear-gradient(to bottom, black 0%, transparent 72%);
+    mask-image: linear-gradient(to bottom, black 0%, transparent 72%);
+    pointer-events: none;
   }
 
   .rays {
     background: repeating-conic-gradient(
       from 0deg,
-      rgba(247, 168, 27, 0.5) 0deg 7deg,
-      transparent 7deg 14deg
+      rgba(255, 255, 255, 0.1) 0deg 8deg,
+      transparent 8deg 16deg
     );
   }
 
-  .label {
-    @apply font-condensed font-semibold uppercase tracking-[0.22em];
+  /* Chunky buttons with a solid bottom edge that squashes when pressed. */
+  .pop {
+    @apply relative inline-flex select-none items-center justify-center gap-2 rounded-2xl font-display font-semibold shadow-pop transition-[transform,box-shadow] duration-75;
+  }
+  .pop:active:not(:disabled) {
+    @apply translate-y-[4px] shadow-[0_2px_0_var(--pop)];
+  }
+  .pop:disabled {
+    @apply cursor-not-allowed opacity-50;
   }
 
-  /* Screen-print block: hard edge, hard shadow, no blur. */
-  .print-card {
-    @apply border-[3px] border-ink-900 shadow-print;
+  .card {
+    @apply rounded-4xl bg-white shadow-card;
   }
 
-  .btn-press {
-    @apply transition-[transform,box-shadow] duration-100 ease-out;
-  }
-  .btn-press:active:not(:disabled) {
-    @apply translate-x-[3px] translate-y-[3px] shadow-print-sm;
+  .pill {
+    @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-display text-sm font-semibold;
   }
 
-  /* Perforated film-strip rule used as a section divider. */
-  .filmstrip {
-    height: 16px;
-    background-color: theme('colors.ink.700');
-    background-image: repeating-linear-gradient(
-      90deg,
-      theme('colors.paper.DEFAULT') 0 6px,
-      transparent 6px 15px
-    );
-    background-size: 100% 6px;
-    background-position: 0 center;
-    background-repeat: repeat-x;
-    border-top: 2px solid theme('colors.ink.900');
-    border-bottom: 2px solid theme('colors.ink.900');
+  .glass {
+    @apply rounded-full bg-white/20 text-white backdrop-blur-sm;
   }
 
-  .torn-bottom {
-    -webkit-mask-image: radial-gradient(circle at 6px 100%, transparent 5px, black 5.5px);
-    mask-image: radial-gradient(circle at 6px 100%, transparent 5px, black 5.5px);
-    -webkit-mask-size: 12px 100%;
-    mask-size: 12px 100%;
-    -webkit-mask-repeat: repeat-x;
-    mask-repeat: repeat-x;
-  }
-}
-
-@layer utilities {
-  .stroke-ink {
-    -webkit-text-stroke: 2px theme('colors.ink.900');
-    paint-order: stroke fill;
-  }
   .safe-b {
-    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+
+  .no-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-bar {
+    scrollbar-width: none;
   }
 }
 
