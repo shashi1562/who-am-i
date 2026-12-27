@@ -34,4 +34,6 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./dist
-          force_orphan: true
+          # Not force_orphan: the online-mode branch publishes into ./preview
+          # on the same gh-pages branch, and orphaning would delete it.
+          keep_files: true
