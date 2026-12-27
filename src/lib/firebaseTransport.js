@@ -28,7 +28,6 @@ import {
   onValue,
   onDisconnect,
   runTransaction,
-  serverTimestamp,
 } from 'firebase/database'
 import { firebaseConfig, ROOMS } from './firebaseConfig.js'
 import { DECKS } from '../data/decks.js'
@@ -245,22 +244,38 @@ export function createFirebaseTransport() {
 
     async create(name, packs, settings) {
       me = await ready
-      // Six characters is a billion combinations; a clash is still possible,
-      // so take the first code nobody is sitting in.
-      for (let tries = 0; tries < 6; tries++) {
+      // Claim the code with a transaction rather than check-then-write: two
+      // phones opening a room at the same instant could otherwise both see a
+      // free code and both take it. It is also one round trip instead of two.
+      for (let tries = 0; tries < 5; tries++) {
         const candidate = makeRoomCode()
-        const existing = await get(dbRef(db, `${ROOMS}/${candidate}/meta`))
-        if (existing.exists()) continue
+        const claim = await runTransaction(
+          dbRef(db, `${ROOMS}/${candidate}/meta`),
+          (cur) =>
+            cur
+              ? undefined // somebody is already in there; back off and reroll
+              : {
+                  status: 'lobby',
+                  hostId: me,
+                  packs: packs ?? ['stars', 'deep'],
+                  settings: settings ?? { rounds: 4, turnSeconds: 0 },
+                  createdAt: Date.now(),
+                },
+        )
+        if (!claim.committed) continue
+
         code = candidate
-        await set(at('meta'), {
-          status: 'lobby',
-          hostId: me,
-          packs: packs ?? ['stars', 'deep'],
-          settings: settings ?? { rounds: 4, turnSeconds: 0 },
-          createdAt: serverTimestamp(),
+        // Everything else the room needs, in a single write.
+        await update(at(''), {
+          turn: { seat: 0, pending: null, round: 1, deadline: null },
+          [`players/${me}`]: {
+            name: String(name || 'Player').slice(0, 14),
+            joinedAt: Date.now(),
+            online: true,
+          },
         })
-        await set(at('turn'), { seat: 0, pending: null })
-        await join(code, name)
+        onDisconnect(at(`players/${me}/online`)).set(false)
+        attach()
         return code
       }
       throw new RoomError('no-code', 'Could not open a room. Try again.')
