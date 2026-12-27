@@ -13,12 +13,18 @@ let transport = null
 
 // ?demo=1 keeps the bot-driven mock, for showing the game off without a room
 // full of people. Everything else talks to Firebase.
-function isDemo() {
+function demoInUrl() {
   try {
     return new URLSearchParams(location.search).has('demo')
   } catch {
     return false
   }
+}
+
+/** A denied write means the whoamiRooms rules have not been published yet. */
+function isPermissionError(e) {
+  const s = `${e?.code ?? ''} ${e?.message ?? ''}`.toLowerCase()
+  return s.includes('permission') || s.includes('permission_denied')
 }
 
 export const useRoomStore = defineStore('room', {
@@ -36,6 +42,10 @@ export const useRoomStore = defineStore('room', {
     busy: false,
     joinCode: '',
     demo: false,
+    demoForced: false,
+    // Set when the database turns us away, so the UI can explain why rather
+    // than leaving a dead error toast on screen.
+    needsRules: false,
   }),
 
   getters: {
@@ -150,7 +160,7 @@ export const useRoomStore = defineStore('room', {
     },
 
     newTransport() {
-      this.demo = isDemo()
+      this.demo = demoInUrl() || this.demoForced
       return this.demo
         ? createMockTransport({ myName: this.myName.trim() || 'You', packs: this.packs })
         : createFirebaseTransport()
@@ -166,6 +176,13 @@ export const useRoomStore = defineStore('room', {
         this.me = transport.me
         this.phase = 'lobby'
       })
+    },
+
+    /** Fall back to the bot game on this device, deliberately and visibly. */
+    async playDemo() {
+      this.demoForced = true
+      this.needsRules = false
+      await this.host()
     },
 
     async joinRoom() {
@@ -241,9 +258,14 @@ export const useRoomStore = defineStore('room', {
         this.busy = true
         await fn()
       } catch (e) {
-        this.error = e?.message ?? 'Something went wrong.'
+        if (isPermissionError(e)) {
+          this.needsRules = true
+          this.error = ''
+        } else {
+          this.error = e?.message ?? 'Something went wrong.'
+          setTimeout(() => (this.error = ''), 3200)
+        }
         sfx.failed()
-        setTimeout(() => (this.error = ''), 3200)
       } finally {
         this.busy = false
       }

@@ -137,6 +137,27 @@ const canStart = computed(() => room.myName.trim().length >= 2)
         </PopButton>
       </div>
 
+      <!-- Shown only when the database turns us away. -->
+      <div
+        v-if="room.needsRules"
+        class="mt-4 rounded-3xl border-2 border-tangerine/40 bg-tangerine/10 p-4"
+      >
+        <h3 class="flex items-center gap-2 font-display text-base font-bold text-ink">
+          <Icon name="help" :size="18" class="text-tangerine" />
+          Online play isn't switched on yet
+        </h3>
+        <p class="mt-1.5 text-sm leading-snug text-ink-soft">
+          The database is refusing new rooms because the security rules for this game
+          haven't been published. Everything else is ready and waiting.
+        </p>
+        <PopButton tone="tangerine" size="md" block class="mt-3" @click="room.playDemo()">
+          Play the demo instead
+        </PopButton>
+        <p class="mt-2 text-center text-xs text-ink-faint">
+          The demo fills the room with bots on this device.
+        </p>
+      </div>
+
       <PopButton tone="lilac" size="md" block class="mt-3" @click="room.go('howto')">
         <Icon name="book" :size="20" /> How to play
       </PopButton>

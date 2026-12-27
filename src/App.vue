@@ -64,9 +64,9 @@ onBeforeUnmount(() => room.teardown())
       </button>
     </header>
 
-    <!-- Mock-mode banner. This goes the moment Firebase is wired in. -->
+    <!-- Only shown when the bot mock is actually the transport in use. -->
     <p
-      v-if="inRoom"
+      v-if="inRoom && room.demo"
       class="mb-2 rounded-xl bg-black/20 px-3 py-1.5 text-center text-[0.7rem] font-semibold text-white/70"
     >
       Demo mode — the other players are bots on this device
