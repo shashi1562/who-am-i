@@ -161,6 +161,15 @@ const canStart = computed(() => room.myName.trim().length >= 2)
       <PopButton tone="lilac" size="md" block class="mt-3" @click="room.go('howto')">
         <Icon name="book" :size="20" /> How to play
       </PopButton>
+
+      <button
+        type="button"
+        class="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl py-2 font-display text-sm font-bold text-ink-soft transition hover:text-violet-700"
+        @click="room.goLocal()"
+      >
+        <Icon name="users" :size="17" />
+        No signal? Pass &amp; play on one phone
+      </button>
       <p v-if="!canStart" class="mt-2 text-center text-xs text-ink-faint">
         Add your name first, then open or join a room.
       </p>

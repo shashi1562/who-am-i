@@ -1,6 +1,13 @@
 # Who Am I? — complete rules
 
-A deduction party game for **3–8 players**, each on their own phone.
+A deduction party game for **3–8 players**.
+
+Two ways to play, and the rules below are the same for both:
+
+- **Online** — everyone on their own phone, joined by a room code.
+- **Pass &amp; play** — one phone, handed around the table. No internet needed
+  once the page has loaded. On the home screen: *"No signal? Pass &amp; play on
+  one phone"*.
 Every player is dealt a **Telugu actor**. Everyone can see your card except you.
 Work out who you are by asking the room yes-or-no questions.
 

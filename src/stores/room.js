@@ -30,6 +30,7 @@ function isPermissionError(e) {
 
 export const useRoomStore = defineStore('room', {
   state: () => ({
+    mode: 'online', // online | local
     phase: 'home', // home | howto | lobby | game | over
     myName: '',
     packs: ['stars', 'deep'],
@@ -189,6 +190,19 @@ export const useRoomStore = defineStore('room', {
 
     go(phase) {
       this.phase = phase
+    },
+
+    /** Hand over to the pass-and-play game on this one device. */
+    goLocal() {
+      this.teardown()
+      this.mode = 'local'
+      sfx.tap()
+    },
+
+    backToOnline() {
+      this.mode = 'online'
+      this.phase = 'home'
+      sfx.tap()
     },
 
     newTransport() {

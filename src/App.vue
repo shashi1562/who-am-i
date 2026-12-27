@@ -1,27 +1,53 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useRoomStore } from './stores/room.js'
+import { useGameStore } from './stores/game.js'
 import Icon from './components/Icon.vue'
 import HomeOnline from './views/online/HomeOnline.vue'
 import HowToOnline from './views/online/HowToOnline.vue'
 import LobbyView from './views/online/LobbyView.vue'
 import GameView from './views/online/GameView.vue'
 import GameOverView from './views/online/GameOverView.vue'
+import SetupLocal from './views/local/SetupLocal.vue'
+import HowToLocal from './views/local/HowToLocal.vue'
+import TurnLocal from './views/local/TurnLocal.vue'
+import BetweenLocal from './views/local/BetweenLocal.vue'
+import ResultsLocal from './views/local/ResultsLocal.vue'
 
 const room = useRoomStore()
+const game = useGameStore()
 
-const views = {
+const onlineViews = {
   home: HomeOnline,
   howto: HowToOnline,
   lobby: LobbyView,
   game: GameView,
   over: GameOverView,
 }
-const current = computed(() => views[room.phase] ?? HomeOnline)
-const inRoom = computed(() => ['lobby', 'game', 'over'].includes(room.phase))
+const localViews = {
+  setup: SetupLocal,
+  howto: HowToLocal,
+  turn: TurnLocal,
+  between: BetweenLocal,
+  results: ResultsLocal,
+}
 
-onMounted(() => room.init())
-onBeforeUnmount(() => room.teardown())
+const isLocal = computed(() => room.mode === 'local')
+const current = computed(() =>
+  isLocal.value ? (localViews[game.phase] ?? SetupLocal) : (onlineViews[room.phase] ?? HomeOnline),
+)
+const viewKey = computed(() => (isLocal.value ? `local-${game.phase}` : room.phase))
+const inRoom = computed(() => !isLocal.value && ['lobby', 'game', 'over'].includes(room.phase))
+const inLocalGame = computed(() => isLocal.value && game.phase !== 'setup')
+
+onMounted(() => {
+  room.init()
+  game.init()
+})
+onBeforeUnmount(() => {
+  room.teardown()
+  game.stopTimer()
+})
 </script>
 
 <template>
@@ -31,18 +57,24 @@ onBeforeUnmount(() => room.teardown())
   <div class="mx-auto flex min-h-[100svh] w-full max-w-[30rem] flex-col px-4">
     <header class="flex items-center justify-between gap-2 py-3">
       <button
-        v-if="inRoom"
+        v-if="inRoom || inLocalGame"
         type="button"
         class="grid h-10 w-10 place-items-center glass text-lg"
-        aria-label="Leave the room"
-        @click="room.leave()"
+        :aria-label="inRoom ? 'Leave the room' : 'Back to setup'"
+        @click="inRoom ? room.leave() : game.quitToHome()"
       >
         <Icon name="exit" :size="20" />
       </button>
+      <span v-else-if="isLocal" class="pill bg-white/20 text-white">
+        <Icon name="users" :size="16" /> Pass &amp; play
+      </span>
       <span v-else class="pill bg-white/20 text-white">
         <Icon name="globe" :size="16" /> Online · 3–8 players
       </span>
 
+      <span v-if="inLocalGame" class="pill bg-white/20 text-white">
+        Turn {{ game.turnNumber }} / {{ game.turnsTotal }}
+      </span>
       <div v-if="inRoom" class="flex min-w-0 flex-1 items-center justify-center gap-2">
         <span class="pill bg-white/20 text-white">
           Room <strong class="tracking-widest text-sunny">{{ room.code }}</strong>
@@ -56,11 +88,11 @@ onBeforeUnmount(() => room.teardown())
       <button
         type="button"
         class="grid h-10 w-10 place-items-center glass text-base"
-        :aria-pressed="room.muted"
-        :aria-label="room.muted ? 'Unmute' : 'Mute'"
-        @click="room.setMute(!room.muted)"
+        :aria-pressed="isLocal ? game.muted : room.muted"
+        :aria-label="(isLocal ? game.muted : room.muted) ? 'Unmute' : 'Mute'"
+        @click="isLocal ? game.setMute(!game.muted) : room.setMute(!room.muted)"
       >
-        <Icon :name="room.muted ? 'volume-x' : 'volume'" :size="19" />
+        <Icon :name="(isLocal ? game.muted : room.muted) ? 'volume-x' : 'volume'" :size="19" />
       </button>
     </header>
 
@@ -80,7 +112,7 @@ onBeforeUnmount(() => room.teardown())
         leave-active-class="transition duration-150 ease-in"
         leave-to-class="opacity-0 -translate-y-2"
       >
-        <component :is="current" :key="room.phase" />
+        <component :is="current" :key="viewKey" />
       </Transition>
     </main>
 

@@ -45,7 +45,7 @@ let ticker = null
 
 export const useGameStore = defineStore('game', {
   state: () => ({
-    phase: 'home', // home | howto | setup | turn | between | results
+    phase: 'setup', // setup | howto | turn | between | results
     names: ['', '', ''],
     deckId: 'all',
     rounds: 1,
@@ -258,7 +258,7 @@ export const useGameStore = defineStore('game', {
 
     quitToHome() {
       this.stopTimer()
-      this.phase = 'home'
+      this.phase = 'setup'
     },
   },
 })

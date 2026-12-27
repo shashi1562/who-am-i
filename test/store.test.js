@@ -28,7 +28,8 @@ describe('game store', () => {
     g.names = ['Shashi', 'Anu', '']
     expect(g.canStart).toBe(false)
     g.startGame()
-    expect(g.phase).toBe('home')
+    // The local game now opens on setup; its old home screen is gone.
+    expect(g.phase).toBe('setup')
   })
 
   it('refuses to start when two players share a name', () => {
