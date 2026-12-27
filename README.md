@@ -7,6 +7,8 @@ own films, at a price.
 
 One phone. No accounts, no rooms, no internet once it has loaded.
 
+**[Full rules and house rules →](RULES.md)**
+
 ## How a turn works
 
 1. **Hold it facing out.** The player takes the phone and holds it up like a
