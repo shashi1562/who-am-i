@@ -1,0 +1,38 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "rooms": {
+      "$code": {
+        ".read": "auth != null && $code.length == 6",
+        ".write": "auth != null && $code.length == 6"
+      }
+    },
+
+    "groupRooms": {
+      "$code": {
+        ".read": "auth != null && $code.length == 6",
+        ".write": "auth != null && $code.length == 6"
+      }
+    },
+
+    "whoamiRooms": {
+      "$code": {
+        ".write": "auth != null && $code.length == 6",
+
+        "meta": { ".read": "auth != null" },
+        "players": { ".read": "auth != null" },
+        "progress": { ".read": "auth != null" },
+        "turn": { ".read": "auth != null" },
+        "history": { ".read": "auth != null" },
+
+        "secrets": {
+          "$uid": {
+            ".read": "auth != null && auth.uid != $uid"
+          }
+        }
+      }
+    }
+  }
+}
