@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "rules:publish": "bash scripts/publish-rules.sh"
+    "rules:publish": "bash scripts/publish-rules.sh",
+    "rooms:sweep": "node scripts/sweep-rooms.mjs"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.3",

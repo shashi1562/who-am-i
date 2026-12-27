@@ -75,9 +75,26 @@ Read permission is granted per child path and never at the room node, because
 Realtime Database read rules cascade downward and cannot be narrowed by a
 descendant — granting read on the room would expose every secret in it.
 
+### Abandoned rooms
+
+Rooms are swept 12 hours after they were last opened or dealt. The app does it
+opportunistically whenever somebody opens a room, so the database tidies itself
+in proportion to use — no scheduled job, no paid plan. By hand:
+
+```
+npm run rooms:sweep          # delete what is past its time
+node scripts/sweep-rooms.mjs --dry   # list them, delete nothing
+```
+
+A sweep cannot simply list `whoamiRooms`, because read rules cascade downward
+and a rule that allowed listing would also expose every secret inside every
+room. So `whoamiIndex` holds room codes and timestamps, and nothing else.
+
 ### Expected database layout
 
 ```
+whoamiIndex/<CODE>   { at }   - codes and timestamps only, for sweeping
+
 whoamiRooms/<CODE>/
   meta/     status, hostId, packs, createdAt
   players/  <uid> -> { name, joinedAt }

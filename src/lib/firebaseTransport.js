@@ -22,6 +22,7 @@ import {
   getDatabase,
   ref as dbRef,
   get,
+  remove,
   set,
   update,
   push,
@@ -29,7 +30,8 @@ import {
   onDisconnect,
   runTransaction,
 } from 'firebase/database'
-import { firebaseConfig, ROOMS } from './firebaseConfig.js'
+import { firebaseConfig, INDEX, ROOMS, ROOM_TTL_MS } from './firebaseConfig.js'
+import { staleCodes } from './sweep.js'
 import { DECKS } from '../data/decks.js'
 import { shuffle } from './game.js'
 import { answererSeat, isGameOver, makeRoomCode, nextSeat, seatOrder } from './room.js'
@@ -283,6 +285,12 @@ export function createFirebaseTransport() {
         })
         onDisconnect(at(`players/${me}/online`)).set(false)
         attach()
+
+        // Index entry and sweep are both best-effort and deliberately not
+        // awaited: cleanup must never slow down or fail opening a room.
+        set(dbRef(db, `${INDEX}/${code}`), { at: Date.now() }).catch(() => {})
+        sweepAbandoned(code).catch(() => {})
+
         return code
       }
       throw new RoomError('no-code', 'Could not open a room. Try again.')
@@ -295,6 +303,7 @@ export function createFirebaseTransport() {
       const packs = (await get(at('meta/packs'))).val() ?? ['stars', 'deep']
       const cards = packs.flatMap((id) => DECKS[id]?.cards ?? [])
       const next = startRoom({ ...mirror, order }, cards.length ? cards : DECKS.all.cards, deps)
+      set(dbRef(db, `${INDEX}/${code}`), { at: Date.now() }).catch(() => {})
       await update(at(''), {
         'meta/status': 'playing',
         turn: next.turn,
@@ -400,4 +409,37 @@ export function createFirebaseTransport() {
       return activeUid()
     },
   }
+}
+
+
+/**
+ * Remove rooms nobody has touched in a long time, plus their index entries.
+ *
+ * Runs opportunistically whenever somebody opens a room, which means the
+ * database tidies itself in proportion to how much it is used, with no
+ * scheduled job and no paid plan. Every step is allowed to fail quietly: a
+ * failed sweep must never be visible to somebody trying to play.
+ */
+export async function sweepAbandoned(keepCode = null, { now = Date.now() } = {}) {
+  const { db, authReady: ready } = boot()
+  await ready
+  const snap = await get(dbRef(db, INDEX))
+  const codes = staleCodes(snap.val(), {
+    now,
+    ttlMs: ROOM_TTL_MS,
+    keep: keepCode ? [keepCode] : [],
+  })
+  const removed = []
+  for (const code of codes) {
+    try {
+      await remove(dbRef(db, `${ROOMS}/${code}`))
+      await remove(dbRef(db, `${INDEX}/${code}`))
+      removed.push(code)
+    } catch {
+      // Most likely the rules have not been republished yet. Stop rather than
+      // hammer the database with writes that will all be refused.
+      break
+    }
+  }
+  return removed
 }

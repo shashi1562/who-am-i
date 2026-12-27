@@ -17,6 +17,13 @@
       }
     },
 
+    "whoamiIndex": {
+      ".read": "auth != null",
+      "$code": {
+        ".write": "auth != null && $code.length == 6"
+      }
+    },
+
     "whoamiRooms": {
       "$code": {
         ".write": "auth != null && $code.length == 6",
