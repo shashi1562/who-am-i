@@ -406,8 +406,10 @@ export const useRoomStore = defineStore('room', {
       if (clock) return
       clock = setInterval(() => {
         this.now = Date.now()
-        if (!this.room || this.room.status !== 'playing') return
+        // Before the playing-only guard: a host who leaves the LOBBY is the
+        // case that strands everybody, because nobody else can deal.
         this.checkHost()
+        if (!this.room || this.room.status !== 'playing') return
         if (!this.isMyTurn || this.pending) return
         if (isTurnExpired(this.room, this.now)) this.passTurn()
       }, 1000)
