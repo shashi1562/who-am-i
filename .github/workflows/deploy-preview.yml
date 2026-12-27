@@ -1,0 +1,44 @@
+name: Deploy preview to Pages
+
+on:
+  push:
+    branches: [online-mode]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One preview deploy at a time, so two quick pushes cannot race each other
+# into the same gh-pages folder.
+concurrency:
+  group: pages-preview
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+        env:
+          PAGES_BASE: /who-am-i/preview/
+
+      - name: Deploy to /preview
+        uses: peaceiris/actions-gh-pages@v3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+          destination_dir: preview
+          keep_files: false
