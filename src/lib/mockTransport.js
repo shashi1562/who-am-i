@@ -15,6 +15,7 @@ import {
   answerPending,
   applyAction,
   askQuestion,
+  chatMessage,
   kickPlayer,
   progressFor,
   startRoom,
@@ -115,6 +116,7 @@ export function createMockTransport({
       progress: {},
       secrets: {},
       history: [],
+      chat: [],
       turn: { seat: 0, pending: null },
     }
     emit()
@@ -164,6 +166,10 @@ export function createMockTransport({
     },
     skipAnswer() {
       setRoom(voidPending(room, { by: me }))
+    },
+    sendChat(text) {
+      const msg = chatMessage({ uid: me, name: room.players[me]?.name ?? 'You', text, at: Date.now() })
+      if (msg) setRoom({ ...room, chat: [...(room.chat ?? []), msg] })
     },
     kick(uid) {
       setRoom(kickPlayer(room, { by: me, uid }, deps))
@@ -217,7 +223,31 @@ export function createMockTransport({
     setRoom(answerPending(room, { by: pending.answererUid, answer: truth ? 'yes' : 'no', at: Date.now() }, deps))
   }
 
+  const BOT_LINES = [
+    'anyone got a clue?',
+    'this one is hard 😅',
+    'I think I know it',
+    'ask about the films',
+    'no way, really?',
+    'ok one more question',
+  ]
+
+  function maybeBotChats() {
+    if (destroyed || !room || room.status !== 'playing') return
+    if (Math.random() > 0.22) return
+    const bots = room.order.filter((u) => u !== me)
+    const uid = bots[Math.floor(Math.random() * bots.length)]
+    const msg = chatMessage({
+      uid,
+      name: room.players[uid]?.name ?? '',
+      text: BOT_LINES[Math.floor(Math.random() * BOT_LINES.length)],
+      at: Date.now(),
+    })
+    if (msg) setRoom({ ...room, chat: [...(room.chat ?? []), msg] })
+  }
+
   function botActs() {
+    maybeBotChats()
     if (destroyed || room?.status !== 'playing') return
     const uid = activeUid()
     if (!uid || uid === me) return

@@ -36,7 +36,9 @@ export const useRoomStore = defineStore('room', {
     room: null,
     me: null,
     error: '',
-    tab: 'history', // history | players | board
+    tab: 'history', // history | players | board | chat
+    chatDraft: '',
+    chatSeen: 0, // how many messages were read when the chat tab was last open
     passing: false,
     composing: false, // the ask sheet is open
     guessing: false, // the guess sheet is open
@@ -117,6 +119,16 @@ export const useRoomStore = defineStore('room', {
       return s.packs.flatMap((id) => DECKS[id]?.cards ?? [])
     },
     isHost: (s) => Boolean(s.room) && (!s.room.hostId || s.room.hostId === s.me),
+    chat: (s) => s.room?.chat ?? [],
+    unreadChat(s) {
+      if (s.tab === 'chat') return 0
+      return Math.max(0, (s.room?.chat?.length ?? 0) - s.chatSeen)
+    },
+    /** Can I move this turn along? Mine to skip, or the host clearing a stall. */
+    canSkip(s) {
+      if (s.room?.status !== 'playing' || s.room?.turn?.pending) return false
+      return this.isMyTurn || this.isHost
+    },
     roundNo: (s) => s.room?.turn?.round ?? 1,
     roundsTotal: (s) => s.room?.settings?.rounds ?? s.settings.rounds,
     /** Whole seconds left on the current turn, or null when the timer is off. */
@@ -233,6 +245,7 @@ export const useRoomStore = defineStore('room', {
       const wasPlaying = this.room?.status === 'playing'
       this.room = room
       if (!room) return
+      if (this.tab === 'chat') this.chatSeen = room.chat?.length ?? 0
       if (room.status === 'playing' && this.phase === 'lobby') this.phase = 'game'
       if (room.status === 'done' && wasPlaying) {
         this.phase = 'over'
@@ -289,6 +302,24 @@ export const useRoomStore = defineStore('room', {
 
     kick(uid) {
       return this.guard(() => transport.kick(uid))
+    },
+
+    sendChat() {
+      const text = this.chatDraft.trim()
+      if (!text) return
+      this.chatDraft = ''
+      return this.guard(() => transport.sendChat(text))
+    },
+
+    openTab(id) {
+      this.tab = id
+      if (id === 'chat') this.chatSeen = this.chat.length
+      sfx.tap()
+    },
+
+    /** Manual version of what the timer does on its own. */
+    skipTurn() {
+      return this.passTurn()
     },
 
     /**

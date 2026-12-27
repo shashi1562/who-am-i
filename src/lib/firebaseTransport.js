@@ -39,6 +39,7 @@ import {
   answerPending,
   applyAction,
   askQuestion,
+  chatMessage,
   kickPlayer,
   startRoom,
   voidPending,
@@ -102,6 +103,7 @@ export function createFirebaseTransport() {
     progress: {},
     secrets: {},
     history: [],
+    chat: [],
     turn: { seat: 0, pending: null },
     order: [],
   }
@@ -165,6 +167,9 @@ export function createFirebaseTransport() {
       }),
       child('history', (v) => {
         mirror.history = historyToArray(v)
+      }),
+      child('chat', (v) => {
+        mirror.chat = historyToArray(v)
       }),
     ]
   }
@@ -325,10 +330,20 @@ export function createFirebaseTransport() {
       })
     },
 
-    /** The turn timer ran out. Costs nothing; just moves the game along. */
+    /** The turn timer ran out, or somebody skipped. Costs nothing. */
     async pass() {
       const next = applyAction({ ...mirror }, { by: me, type: 'pass', at: Date.now() }, deps)
       await commit(next, { expectSeat: mirror.turn.seat, expectPending: null })
+    },
+
+    async sendChat(text) {
+      const msg = chatMessage({
+        uid: me,
+        name: mirror.players?.[me]?.name ?? '',
+        text,
+        at: Date.now(),
+      })
+      if (msg) await set(dbRef(db, `${ROOMS}/${code}/chat/${push(at('chat')).key}`), msg)
     },
 
     async setSettings(next) {

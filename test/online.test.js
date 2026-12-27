@@ -12,6 +12,7 @@ import {
 } from '../src/lib/room.js'
 import {
   RoomError,
+  chatMessage,
   isTurnExpired,
   kickPlayer,
   answerPending,
@@ -517,5 +518,57 @@ describe('admin controls', () => {
       expect(next.turn.seat).toBeLessThan(next.order.length)
       expect(next.order[next.turn.seat]).toBeTruthy()
     })
+  })
+})
+
+describe('skip and chat', () => {
+  const hosted = () => {
+    const players = { u0: { name: 'A', joinedAt: 0 }, u1: { name: 'B', joinedAt: 1 }, u2: { name: 'C', joinedAt: 2 } }
+    const order = seatOrder(players)
+    return startRoom(
+      { status: 'lobby', hostId: 'u0', players, order, settings: { rounds: 4, turnSeconds: 0 } },
+      CARDS,
+      deps,
+    )
+  }
+
+  it('the player on turn can skip themselves', () => {
+    let r = hosted()
+    const by = uidOnTurn(r)
+    r = act(r, { by, type: 'pass' })
+    expect(progressFor(r.progress, by).turns).toBe(0)
+    expect(uidOnTurn(r)).not.toBe(by)
+  })
+
+  it('the host can skip somebody who has stalled', () => {
+    let r = hosted()
+    r = act(r, { by: uidOnTurn(r), type: 'pass' }) // move off the host's own seat
+    const stalled = uidOnTurn(r)
+    expect(stalled).not.toBe('u0')
+    r = act(r, { by: 'u0', type: 'pass' })
+    expect(uidOnTurn(r)).not.toBe(stalled)
+    expect(r.history.at(-1)).toMatchObject({ type: 'pass', uid: stalled })
+  })
+
+  it('a non-host still cannot skip anyone else', () => {
+    let r = hosted()
+    r = act(r, { by: uidOnTurn(r), type: 'pass' })
+    const other = r.order.find((u) => u !== uidOnTurn(r) && u !== 'u0')
+    expect(() => act(r, { by: other, type: 'pass' })).toThrow(/not your turn/i)
+  })
+
+  it('a host skip is still free for the player skipped', () => {
+    let r = hosted()
+    r = act(r, { by: uidOnTurn(r), type: 'pass' })
+    const stalled = uidOnTurn(r)
+    r = act(r, { by: 'u0', type: 'pass' })
+    expect(progressFor(r.progress, stalled)).toMatchObject({ turns: 0, wrongGuesses: 0 })
+  })
+
+  it('trims and caps a chat line, and drops an empty one', () => {
+    expect(chatMessage({ uid: 'u', name: 'A', text: '   ' })).toBeNull()
+    expect(chatMessage({ uid: 'u', name: 'A', text: '  hi  ' })).toMatchObject({ text: 'hi' })
+    expect(chatMessage({ uid: 'u', name: 'A', text: 'x'.repeat(500) }).text).toHaveLength(200)
+    expect(chatMessage({ uid: 'u', name: 'A'.repeat(50), text: 'hi' }).name).toHaveLength(14)
   })
 })

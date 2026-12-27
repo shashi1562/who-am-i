@@ -26,6 +26,7 @@
         "progress": { ".read": "auth != null" },
         "turn": { ".read": "auth != null" },
         "history": { ".read": "auth != null" },
+        "chat": { ".read": "auth != null" },
 
         "secrets": {
           "$uid": {

@@ -62,7 +62,11 @@ export function assertCanAct(room, action) {
   const order = room.order ?? []
   const activeUid = order[room.turn?.seat ?? -1]
   if (!activeUid) throw new RoomError('no-turn', 'Nobody is on turn.')
-  if (action.by !== activeUid) throw new RoomError('not-your-turn', 'It is not your turn.')
+  // The host can skip somebody who has stalled; nobody else acts for another.
+  const hostSkipping = action.type === 'pass' && action.by === room.hostId
+  if (action.by !== activeUid && !hostSkipping) {
+    throw new RoomError('not-your-turn', 'It is not your turn.')
+  }
   if (!ACTIONS.includes(action.type)) throw new RoomError('bad-action', 'Unknown action.')
 
   if (action.type === 'ask') {
@@ -93,6 +97,7 @@ export function applyAction(room, action, deps) {
   const { nextSeat, isGameOver } = deps
   const order = room.order ?? []
   const seat = room.turn.seat
+  // A host-initiated skip still belongs to the player whose turn was skipped.
   const uid = order[seat]
   const p = progressFor(room.progress, uid)
 
@@ -298,4 +303,12 @@ export function kickPlayer(room, { by, uid }, deps) {
       deadline: deadlineFrom(room),
     },
   }
+}
+
+
+/** A chat line, trimmed and capped. Returns null when there is nothing to say. */
+export function chatMessage({ uid, name, text, at = 0 }) {
+  const body = String(text ?? '').trim()
+  if (!body) return null
+  return { uid, name: String(name ?? '').slice(0, 14), text: body.slice(0, 200), at }
 }

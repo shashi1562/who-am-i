@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoomStore } from '../../stores/room.js'
 import PopButton from '../../components/PopButton.vue'
 import PlayerAvatar from '../../components/PlayerAvatar.vue'
@@ -13,8 +13,35 @@ const guessDraft = ref('')
 const TABS = [
   { id: 'players', icon: 'users', label: 'Players' },
   { id: 'history', icon: 'clock', label: 'History' },
-  { id: 'board', icon: 'trophy', label: 'Leaderboard' },
+  { id: 'chat', icon: 'chat', label: 'Chat' },
+  { id: 'board', icon: 'trophy', label: 'Board' },
 ]
+
+const chatBox = ref(null)
+const pane = ref(null)
+
+// The cards list is long, so a freshly opened tab can land below the fold.
+// Bring whichever pane you picked up to where you are looking.
+watch(
+  () => room.tab,
+  async () => {
+    await nextTick()
+    pane.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  },
+)
+// Keep the newest message in view when one arrives while you are reading.
+watch(
+  () => [room.chat.length, room.tab],
+  async () => {
+    if (room.tab !== 'chat') return
+    await nextTick()
+    chatBox.value?.scrollTo({ top: chatBox.value.scrollHeight, behavior: 'smooth' })
+  },
+)
+
+function sendChat() {
+  room.sendChat()
+}
 
 const activeName = computed(() => room.players[room.activeUid]?.name ?? '')
 const pendingAsker = computed(() =>
@@ -150,7 +177,14 @@ function submitGuess() {
           >
             <Icon name="film" :size="17" /> Reveal one of my films · costs 3
           </button>
-          <p class="mt-2 text-center text-xs font-semibold text-ink-faint">
+          <button
+            type="button"
+            class="mt-2 w-full rounded-2xl py-2 font-display text-sm font-bold text-ink-faint transition hover:text-coral"
+            @click="room.skipTurn()"
+          >
+            Stuck? Skip my turn — costs nothing
+          </button>
+          <p class="mt-1 text-center text-xs font-semibold text-ink-faint">
             Round {{ room.roundNo }} of {{ room.roundsTotal }} ·
             {{ room.placesLeft }} more can still finish
           </p>
@@ -177,6 +211,14 @@ function submitGuess() {
             {{ room.secretOf(room.activeUid)?.actor ?? '—' }}
           </span>
         </div>
+        <button
+          v-if="room.isHost && room.canSkip"
+          type="button"
+          class="mt-2 w-full rounded-2xl bg-surface py-2 font-display text-sm font-bold text-ink-soft transition hover:text-coral"
+          @click="room.skipTurn()"
+        >
+          Move it along — skip {{ activeName }}'s turn
+        </button>
         <p class="mt-2 text-xs font-semibold text-ink-faint">
           Round {{ room.roundNo }} of {{ room.roundsTotal }} ·
           {{ room.placesLeft }} more can still finish
@@ -203,7 +245,7 @@ function submitGuess() {
     </div>
 
     <!-- Tab panes -->
-    <div class="card mt-3 flex-1 p-4">
+    <div ref="pane" class="card mt-3 flex-1 scroll-mt-4 p-4">
       <template v-if="room.tab === 'history'">
         <div class="flex items-baseline justify-between">
           <h3 class="flex items-center gap-2 font-display text-lg font-bold text-ink">
@@ -311,6 +353,56 @@ function submitGuess() {
             </button>
           </li>
         </ul>
+      </template>
+
+      <template v-else-if="room.tab === 'chat'">
+        <h3 class="flex items-center gap-2 font-display text-lg font-bold text-ink">
+          <Icon name="chat" :size="20" class="text-violet-600" /> Chat
+        </h3>
+
+        <div ref="chatBox" class="mt-3 max-h-[42vh] space-y-2 overflow-y-auto no-bar">
+          <div
+            v-for="(m, i) in room.chat"
+            :key="i"
+            class="flex items-end gap-2"
+            :class="m.uid === room.me ? 'flex-row-reverse' : ''"
+          >
+            <PlayerAvatar :seed="m.uid" :size="28" />
+            <div
+              class="max-w-[72%] rounded-2xl px-3 py-2"
+              :class="
+                m.uid === room.me
+                  ? 'rounded-br-md bg-violet-600 text-white'
+                  : 'rounded-bl-md bg-surface text-ink'
+              "
+            >
+              <p
+                v-if="m.uid !== room.me"
+                class="font-display text-xs font-bold text-violet-600"
+              >
+                {{ m.name }}
+              </p>
+              <p class="break-words text-sm font-semibold leading-snug">{{ m.text }}</p>
+            </div>
+          </div>
+          <p v-if="!room.chat.length" class="py-6 text-center text-sm font-semibold text-ink-faint">
+            Nothing said yet. Talk amongst yourselves.
+          </p>
+        </div>
+
+        <div class="mt-3 grid grid-cols-[1fr_auto] gap-2">
+          <input
+            v-model="room.chatDraft"
+            type="text"
+            maxlength="200"
+            placeholder="Say something…"
+            class="h-11 w-full rounded-2xl border-2 border-surface-sink bg-surface px-4 font-body text-sm font-semibold text-ink placeholder:font-normal placeholder:text-ink-faint focus:border-violet-500 focus:outline-none"
+            @keyup.enter="sendChat"
+          />
+          <PopButton tone="violet" size="sm" :disabled="!room.chatDraft.trim()" @click="sendChat">
+            Send
+          </PopButton>
+        </div>
       </template>
 
       <template v-else>
@@ -470,9 +562,16 @@ function submitGuess() {
           type="button"
           class="flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 transition"
           :class="room.tab === t.id ? 'bg-surface text-violet-700' : 'text-ink-faint'"
-          @click="room.tab = t.id"
+          @click="room.openTab(t.id)"
         >
-          <Icon :name="t.icon" :size="21" />
+          <span class="relative">
+            <Icon :name="t.icon" :size="21" />
+            <span
+              v-if="t.id === 'chat' && room.unreadChat"
+              class="absolute -right-2 -top-1 grid h-4 min-w-[1rem] place-items-center rounded-full bg-coral px-1 font-display text-[0.6rem] font-bold text-white"
+              >{{ room.unreadChat > 9 ? '9+' : room.unreadChat }}</span
+            >
+          </span>
           <span class="font-display text-xs font-semibold">{{ t.label }}</span>
         </button>
       </div>
