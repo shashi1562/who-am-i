@@ -9,6 +9,7 @@ import LobbyView from './views/online/LobbyView.vue'
 import GameView from './views/online/GameView.vue'
 import GameOverView from './views/online/GameOverView.vue'
 import BetweenRounds from './views/online/BetweenRounds.vue'
+import ChooseIdentity from './views/online/ChooseIdentity.vue'
 import SetupLocal from './views/local/SetupLocal.vue'
 import HowToLocal from './views/local/HowToLocal.vue'
 import TurnLocal from './views/local/TurnLocal.vue'
@@ -22,6 +23,7 @@ const onlineViews = {
   home: HomeOnline,
   howto: HowToOnline,
   lobby: LobbyView,
+  choosing: ChooseIdentity,
   game: GameView,
   between: BetweenRounds,
   over: GameOverView,
@@ -40,7 +42,7 @@ const current = computed(() =>
 )
 const viewKey = computed(() => (isLocal.value ? `local-${game.phase}` : room.phase))
 const inRoom = computed(() =>
-  !isLocal.value && ['lobby', 'game', 'between', 'over'].includes(room.phase),
+  !isLocal.value && ['lobby', 'choosing', 'game', 'between', 'over'].includes(room.phase),
 )
 const inLocalGame = computed(() => isLocal.value && game.phase !== 'setup')
 

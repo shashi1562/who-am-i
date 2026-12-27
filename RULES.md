@@ -23,7 +23,7 @@ the settings, deal the cards, or remove somebody from the room.
    misread when it is called across a room).
 2. Everyone else enters that code and their name.
 3. The **host** chooses the packs, the **number of rounds** and the
-   **turn timer**, then taps **Deal the cards**.
+   **turn timer**, then taps **Choose identities**.
 
 A **round is one pass of the table**. When the rounds run out the game ends,
 even if nobody has finished — so a game always has an end.
@@ -43,6 +43,23 @@ Packs are multi-select; at least one must stay on. Each actor carries **2–4
 films** (315 credits in total). No identity is dealt twice in one game.
 
 ---
+
+## 1a. Choosing for each other
+
+Before every round, **you name the identity for the player on your left**, and
+the player on your right names yours. Type any Telugu actor, actress or film
+title — or tap **Pick one for me** and take a random one.
+
+A name from the packs brings its films with it, so there are clues to buy.
+Anything else — a film title, a character, somebody not in our decks — simply
+has none.
+
+You never see what was chosen for you. It is not hidden in the app: the choice
+is written straight to the one place its owner cannot read, so it never passes
+through your device at all.
+
+Anyone who has not decided when the host starts gets a random one, so a round
+is never held up.
 
 ## 2. Your card
 

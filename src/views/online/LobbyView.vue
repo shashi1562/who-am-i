@@ -177,7 +177,7 @@ async function copyCode() {
         :disabled="!enough || room.busy"
         @click="room.startGame()"
       >
-        Deal the cards
+        Choose identities
       </PopButton>
       <p
         v-else

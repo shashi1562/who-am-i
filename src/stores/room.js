@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { createMockTransport } from '../lib/mockTransport.js'
 import { createFirebaseTransport } from '../lib/firebaseTransport.js'
 import { normaliseRoomCode, isValidRoomCode } from '../lib/room.js'
+import { allReady, chooserFor, readyCount, targetFor } from '../lib/picks.js'
 import {
   HOST_GRACE_MS,
   answererSeat,
@@ -54,7 +55,7 @@ function isPermissionError(e) {
 export const useRoomStore = defineStore('room', {
   state: () => ({
     mode: 'online', // online | local
-    phase: 'home', // home | howto | lobby | game | between | over
+    phase: 'home', // home | howto | lobby | choosing | game | between | over
     myName: '',
     packs: ['stars', 'deep'],
     room: null,
@@ -62,6 +63,7 @@ export const useRoomStore = defineStore('room', {
     error: '',
     tab: 'history', // history | players | board | chat
     chatDraft: '',
+    pickDraft: '',
     chatSeen: 0, // how many messages were read when the chat tab was last open
     passing: false,
     composing: false, // the ask sheet is open
@@ -146,6 +148,16 @@ export const useRoomStore = defineStore('room', {
       return s.packs.flatMap((id) => DECKS[id]?.cards ?? [])
     },
     isHost: (s) => Boolean(s.room) && (!s.room.hostId || s.room.hostId === s.me),
+    /** The player I name an identity for, and the one naming mine. */
+    myTargetUid: (s) => targetFor(s.room?.order ?? [], s.me),
+    myTargetName(s) {
+      return s.room?.players?.[this.myTargetUid]?.name ?? ''
+    },
+    myChooserName: (s) =>
+      s.room?.players?.[chooserFor(s.room?.order ?? [], s.me)]?.name ?? 'someone',
+    iHaveChosen: (s) => Boolean(s.room?.players?.[s.me]?.ready),
+    readyNow: (s) => readyCount(s.room?.players, s.room?.order ?? []),
+    everyoneChosen: (s) => allReady(s.room?.players, s.room?.order ?? []),
     chat: (s) => s.room?.chat ?? [],
     unreadChat(s) {
       if (s.tab === 'chat') return 0
@@ -348,13 +360,21 @@ export const useRoomStore = defineStore('room', {
           this.phase = 'between'
           sfx.solved()
         }
-      } else if (room.status === 'playing' && ['lobby', 'between'].includes(this.phase)) {
+      } else if (room.status === 'choosing') {
+        if (this.phase !== 'choosing') {
+          this.phase = 'choosing'
+          this.pickDraft = ''
+        }
+        // Make sure my target always has something, so a round can start even
+        // if I never decide. Overwritten the moment I choose.
+        if (!this.iHaveChosen) transport?.seedTarget?.(this.packCards)
+      } else if (room.status === 'playing' && ['lobby', 'choosing', 'between'].includes(this.phase)) {
         this.phase = 'game'
       }
     },
 
     startGame() {
-      return this.guard(() => transport.start())
+      return this.openPicking(1)
     },
 
     ask(question) {
@@ -412,8 +432,22 @@ export const useRoomStore = defineStore('room', {
       return this.guard(() => transport.kick(uid))
     },
 
-    nextRound() {
-      return this.guard(() => transport.nextRound())
+    /** Host: open the choosing phase (round 1 from the lobby, or the next). */
+    openPicking(roundNo) {
+      return this.guard(() => transport.openPicking(roundNo))
+    },
+
+    choosePick() {
+      const name = this.pickDraft.trim()
+      return this.guard(async () => {
+        await transport.choose(name || null, this.packCards)
+        this.pickDraft = ''
+        sfx.reveal()
+      })
+    },
+
+    beginPlay() {
+      return this.guard(() => transport.beginPlay())
     },
 
     sendChat() {

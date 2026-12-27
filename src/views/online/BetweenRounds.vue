@@ -89,7 +89,7 @@ const reveals = computed(() =>
         size="lg"
         block
         :disabled="room.busy"
-        @click="room.nextRound()"
+        @click="room.openPicking(room.roundNo + 1)"
       >
         Start round {{ room.roundNo + 1 }} of {{ room.roundsTotal }}
       </PopButton>

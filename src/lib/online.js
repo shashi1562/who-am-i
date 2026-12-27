@@ -403,3 +403,37 @@ export function chatMessage({ uid, name, text, at = 0 }) {
   if (!body) return null
   return { uid, name: String(name ?? '').slice(0, 14), text: body.slice(0, 200), at }
 }
+
+
+/**
+ * Open the choosing phase for a round. Identities are not dealt here: each
+ * player writes one for the person on their left, so there is no moment at
+ * which anybody's own card passes through their own device.
+ */
+export function openChoosing(room, { roundNo = 1 } = {}) {
+  if ((room.order ?? []).length < 3) throw new RoomError('too-few', 'You need at least 3 players.')
+  return {
+    ...room,
+    status: 'choosing',
+    roundNo,
+    totals: room.totals ?? {},
+    history: [],
+    turn: { seat: 0, pending: null, pass: 1, deadline: null },
+  }
+}
+
+/** Everyone has an identity; start playing for real. */
+export function beginPlay(room) {
+  const order = room.order ?? []
+  const progress = {}
+  for (const uid of order) progress[uid] = blankProgress()
+  const dealt = order.map((uid) => room.secrets?.[uid]?.actor).filter(Boolean)
+  return {
+    ...room,
+    status: 'playing',
+    progress,
+    history: [],
+    used: [...new Set([...(room.used ?? []), ...dealt])],
+    turn: { seat: 0, pending: null, pass: 1, deadline: deadlineFrom(room) },
+  }
+}

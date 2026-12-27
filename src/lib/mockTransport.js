@@ -11,12 +11,15 @@
 import { DECKS } from '../data/decks.js'
 import { shuffle } from './game.js'
 import { answererSeat, isGameOver, makeRoomCode, nextSeat, seatOrder } from './room.js'
+import { allReady, randomIdentity, resolveIdentity, targetFor } from './picks.js'
 import {
   answerPending,
   applyAction,
   askQuestion,
+  beginPlay,
   chatMessage,
   dealRound,
+  openChoosing,
   judgeGuess,
   kickPlayer,
   progressFor,
@@ -174,6 +177,44 @@ export function createMockTransport({
       const msg = chatMessage({ uid: me, name: room.players[me]?.name ?? 'You', text, at: Date.now() })
       if (msg) setRoom({ ...room, chat: [...(room.chat ?? []), msg] })
     },
+    takenActors() {
+      return Object.values(room.secrets ?? {}).map((x) => x?.actor).filter(Boolean)
+    },
+    myTarget() {
+      return targetFor(room.order, me)
+    },
+    seedTarget(cards) {
+      const target = targetFor(room.order, me)
+      if (!target || room.secrets?.[target]?.actor) return
+      const pick = randomIdentity(cards, this.takenActors())
+      if (pick) setRoom({ ...room, secrets: { ...room.secrets, [target]: pick } })
+    },
+    choose(name, cards) {
+      const target = targetFor(room.order, me)
+      const pick = name ? resolveIdentity(name, cards) : randomIdentity(cards, this.takenActors())
+      if (!pick) throw new Error('Type a name, or take a random one.')
+      const players = { ...room.players, [me]: { ...room.players[me], ready: true } }
+      setRoom({ ...room, players, secrets: { ...room.secrets, [target]: pick } })
+      // The bots make their minds up straight away.
+      botsChoose(cards)
+    },
+    openPicking(roundNo) {
+      const players = Object.fromEntries(
+        Object.entries(room.players).map(([k, v]) => [k, { ...v, ready: false }]),
+      )
+      const next = openChoosing({ ...room, players }, { roundNo })
+      setRoom(roundNo > 1 ? { ...next, secrets: {} } : next)
+    },
+    beginPlay() {
+      const next = beginPlay({ ...room })
+      const players = Object.fromEntries(
+        Object.entries(next.players).map(([k, v]) => [k, { ...v, ready: false }]),
+      )
+      setRoom({ ...next, players })
+    },
+    everyoneReady() {
+      return allReady(room.players, room.order)
+    },
     nextRound() {
       setRoom(dealRound(room, cards(), deps, { roundNo: (room.roundNo ?? 1) + 1 }))
     },
@@ -209,6 +250,26 @@ export function createMockTransport({
   }
 
   // ---- bots ---------------------------------------------------------------
+  /** Bots pick for whoever is on their left, so a round is never held up. */
+  function botsChoose(cards) {
+    if (!room || room.status !== 'choosing') return
+    let next = room
+    for (const uid of room.order) {
+      if (uid === me || next.players[uid]?.ready) continue
+      const target = targetFor(next.order, uid)
+      if (!target) continue
+      const taken = Object.values(next.secrets ?? {}).map((x) => x?.actor).filter(Boolean)
+      const pick = randomIdentity(cards, taken)
+      if (!pick) continue
+      next = {
+        ...next,
+        secrets: { ...next.secrets, [target]: pick },
+        players: { ...next.players, [uid]: { ...next.players[uid], ready: true } },
+      }
+    }
+    setRoom(next)
+  }
+
   function schedule() {
     clearTimeout(timer)
     if (destroyed || !room || room.status !== 'playing') return

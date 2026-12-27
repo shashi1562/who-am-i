@@ -32,6 +32,7 @@ import {
 } from 'firebase/database'
 import { firebaseConfig, INDEX, ROOMS, ROOM_TTL_MS } from './firebaseConfig.js'
 import { staleCodes } from './sweep.js'
+import { allReady, randomIdentity, resolveIdentity, targetFor } from './picks.js'
 import { DECKS } from '../data/decks.js'
 import { shuffle } from './game.js'
 import {
@@ -47,8 +48,10 @@ import {
   answerPending,
   applyAction,
   askQuestion,
+  beginPlay,
   chatMessage,
   dealRound,
+  openChoosing,
   judgeGuess,
   kickPlayer,
   proposeGuess,
@@ -329,6 +332,72 @@ export function createFirebaseTransport() {
         progress: next.progress,
         secrets: next.secrets,
       })
+    },
+
+    /** The identities everybody can see — used to avoid handing out a double. */
+    takenActors() {
+      return Object.values(mirror.secrets ?? {}).map((x) => x?.actor).filter(Boolean)
+    },
+
+    /** Who I am choosing for this round. */
+    myTarget() {
+      return targetFor(mirror.order, me)
+    },
+
+    /**
+     * Put a random identity on my target straight away, so a round can always
+     * start even if somebody never decides. It is overwritten the moment they
+     * choose, and I am never the target, so nothing of mine is exposed.
+     */
+    async seedTarget(cards) {
+      const target = targetFor(mirror.order, me)
+      if (!target) return
+      const already = mirror.secrets?.[target]
+      if (already?.actor) return
+      const pick = randomIdentity(cards, this.takenActors())
+      if (pick) await set(at(`secrets/${target}`), pick)
+    },
+
+    /** Name my target, or take whatever they have been seeded with. */
+    async choose(name, cards) {
+      const target = targetFor(mirror.order, me)
+      if (!target) throw new RoomError('no-target', 'There is nobody to choose for.')
+      const pick = name ? resolveIdentity(name, cards) : randomIdentity(cards, this.takenActors())
+      if (!pick) throw new RoomError('empty-pick', 'Type a name, or take a random one.')
+      await update(at(''), { [`secrets/${target}`]: pick, [`players/${me}/ready`]: true })
+    },
+
+    /** Host: open the choosing phase for a round. */
+    async openPicking(roundNo) {
+      const next = openChoosing({ ...mirror }, { roundNo })
+      const patch = {
+        'meta/status': 'choosing',
+        'meta/roundNo': next.roundNo,
+        turn: next.turn,
+        history: null,
+      }
+      for (const uid of mirror.order ?? []) patch[`players/${uid}/ready`] = null
+      // A new round starts from a clean slate of identities.
+      if (roundNo > 1) patch.secrets = null
+      await update(at(''), patch)
+    },
+
+    /** Host: everybody has one, so play. */
+    async beginPlay() {
+      const next = beginPlay({ ...mirror })
+      const patch = {
+        'meta/status': 'playing',
+        'meta/used': next.used,
+        turn: next.turn,
+        progress: next.progress,
+        history: null,
+      }
+      for (const uid of mirror.order ?? []) patch[`players/${uid}/ready`] = null
+      await update(at(''), patch)
+    },
+
+    everyoneReady() {
+      return allReady(mirror.players, mirror.order)
     },
 
     /** Host deals the next round: new actors, scores carried, feed wiped. */
