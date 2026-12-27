@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRoomStore } from '../../stores/room.js'
 import PopButton from '../../components/PopButton.vue'
 import PlayerAvatar from '../../components/PlayerAvatar.vue'
+import CardsOnTable from '../../components/CardsOnTable.vue'
 
 const room = useRoomStore()
 const draft = ref('')
@@ -147,11 +148,21 @@ function submitGuess() {
             </p>
           </div>
         </div>
-        <p class="mt-3 rounded-2xl bg-surface px-3 py-2.5 text-sm font-semibold text-ink-soft">
+        <div class="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-surface px-3 py-2.5">
+          <span class="text-sm font-semibold text-ink-soft">They are holding</span>
+          <span
+            class="truncate rounded-full bg-violet-500 px-3 py-1 font-display text-sm font-bold text-white"
+          >
+            {{ room.secretOf(room.activeUid)?.actor ?? '—' }}
+          </span>
+        </div>
+        <p class="mt-2 text-xs font-semibold text-ink-faint">
           {{ room.placesLeft }} place{{ room.placesLeft === 1 ? '' : 's' }} left on the podium.
         </p>
       </template>
     </div>
+
+    <CardsOnTable class="mt-3" />
 
     <!-- My revealed films -->
     <div v-if="room.myFilms.length" class="card mt-3 p-4">
@@ -293,8 +304,20 @@ function submitGuess() {
               “{{ room.pending.question }}”
             </p>
           </div>
-          <span class="shrink-0 rounded-lg bg-sunny px-2 py-1 text-center font-display text-xs font-bold leading-tight text-ink">
+          <span
+            class="shrink-0 rounded-lg bg-sunny px-2 py-1 text-center font-display text-xs font-bold leading-tight text-ink"
+          >
             YOU<br />ANSWER
+          </span>
+        </div>
+
+        <!-- You cannot answer honestly without seeing whose card it is. -->
+        <div class="mt-3 flex items-center gap-2 rounded-2xl bg-white/10 px-3 py-2.5">
+          <span class="shrink-0 text-xs font-bold uppercase tracking-wide text-white/55">
+            {{ pendingAsker }} is
+          </span>
+          <span class="min-w-0 flex-1 truncate font-display text-xl font-bold text-sunny">
+            {{ room.secretOf(room.pending.askerUid)?.actor ?? '—' }}
           </span>
         </div>
         <div class="mt-4 grid grid-cols-2 gap-3">
