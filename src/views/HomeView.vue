@@ -10,10 +10,10 @@ const game = useGameStore()
 
 // A marquee of real names from the deck — the cast list on the poster.
 const marquee = computed(() => {
-  const picks = shuffle(DECKS.mixed.cards).slice(0, 22).map((c) => c.n)
+  const picks = shuffle(DECKS.all.cards).slice(0, 22).map((c) => c.n)
   return [...picks, ...picks]
 })
-const total = DECKS.mixed.cards.length
+const total = DECKS.all.cards.length
 </script>
 
 <template>
@@ -47,9 +47,10 @@ const total = DECKS.mixed.cards.length
       </div>
 
       <p class="mb-7 max-w-[26rem] font-body text-[1.05rem] leading-relaxed text-paper/75">
-        Everyone gets a secret identity — an Indian cartoon character or a Telugu star.
+        Everyone gets a secret identity — a Telugu actor.
         <span class="text-paper">Everyone can see yours except you.</span>
-        Ask the room yes-or-no questions until you work out who you are. Fewer questions, more points.
+        Ask the room yes-or-no questions until you work out who you are. Stuck? Buy one of
+        your own films. Fewer questions, more points.
       </p>
 
       <div class="flex flex-col gap-3">
@@ -63,7 +64,7 @@ const total = DECKS.mixed.cards.length
 
       <div class="mt-7 grid grid-cols-2 gap-3">
         <div
-          v-for="d in [DECKS.cartoon, DECKS.telugu]"
+          v-for="d in [DECKS.stars, DECKS.deep]"
           :key="d.id"
           class="border-2 border-paper/20 bg-ink-800/60 p-3"
         >
@@ -89,7 +90,7 @@ const total = DECKS.mixed.cards.length
       </div>
       <FilmStrip />
       <p class="py-3 text-center font-body text-[0.7rem] text-paper/30">
-        {{ total }} identities · no internet needed after it loads
+        {{ total }} actors · 315 films · no internet needed after it loads
       </p>
     </div>
   </div>

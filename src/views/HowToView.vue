@@ -14,7 +14,7 @@ const steps = [
   {
     k: '02',
     t: 'Ask yes-or-no questions',
-    d: '"Am I a real person?" "Am I from a cartoon?" "Do I fight crime?" The room answers out loud, then taps Yes, No or Sort of.',
+    d: '"Am I a hero?" "Am I still acting?" "Was I in Baahubali?" The room answers out loud, then taps Yes, No or Sort of.',
   },
   {
     k: '03',
@@ -33,7 +33,7 @@ const steps = [
   <div class="flex flex-1 flex-col py-2">
     <h2 class="mb-1 font-display text-5xl leading-none text-marigold">How to play</h2>
     <p class="mb-6 font-body text-sm text-paper/60">
-      One phone. Three to eight people. No accounts, no internet.
+      One phone. Three to eight people. Every identity is a Telugu actor.
     </p>
 
     <ol class="mb-7 space-y-3">
@@ -64,7 +64,7 @@ const steps = [
           <span>Each wrong guess</span><span class="font-bold">−{{ SCORE.WRONG }}</span>
         </li>
         <li class="flex justify-between border-b border-ink-900/15 pb-1.5">
-          <span>Each clue you take</span><span class="font-bold">−{{ SCORE.HINT }}</span>
+          <span>Each film you reveal</span><span class="font-bold">−{{ SCORE.FILM }}</span>
         </li>
         <li class="flex justify-between pt-0.5">
           <span>Solve it and you keep the rest</span
@@ -80,8 +80,8 @@ const steps = [
       <h3 class="label mb-2 text-sm text-peacock-light">House rule</h3>
       <p class="font-body text-sm leading-snug text-paper/70">
         The room must answer honestly, and only with yes, no or sort of. No hints in the
-        voice. No pointing at the screen. If someone blurts the name out, that turn is
-        theirs to lose next round.
+        voice, no naming films out loud, no pointing at the screen. If someone blurts the
+        name out, that turn is theirs to lose next round.
       </p>
     </div>
 

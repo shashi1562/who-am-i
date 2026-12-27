@@ -114,16 +114,18 @@ function ready() {
       </div>
     </div>
 
-    <!-- Clues, once bought -->
-    <div v-if="game.revealedHints.length" class="mb-3 space-y-1.5">
-      <p
-        v-for="(h, i) in game.revealedHints"
-        :key="i"
-        class="border-l-[3px] border-peacock bg-peacock/10 px-3 py-2 font-body text-sm leading-snug text-paper/85 animate-rise-in"
-      >
-        <span class="label mr-1 text-[0.6rem] text-peacock-light">Clue {{ i + 1 }}</span>
-        {{ h }}
-      </p>
+    <!-- Films, once bought -->
+    <div v-if="game.revealedFilms.length" class="mb-3">
+      <p class="label mb-1.5 text-[0.65rem] text-peacock-light">You acted in</p>
+      <div class="space-y-1.5">
+        <p
+          v-for="(film, i) in game.revealedFilms"
+          :key="i"
+          class="border-l-[3px] border-peacock bg-peacock/10 px-3 py-2 font-display text-xl leading-tight text-paper animate-rise-in"
+        >
+          {{ film }}
+        </p>
+      </div>
     </div>
 
     <div class="mb-4"><AnswerTrail :answers="game.turn.answers" /></div>
@@ -156,10 +158,10 @@ function ready() {
         <button
           type="button"
           class="label text-[0.66rem] transition hover:text-peacock-light disabled:opacity-30"
-          :disabled="game.hintsLeft <= 0"
-          @click="game.takeHint()"
+          :disabled="game.filmsLeft <= 0"
+          @click="game.revealFilm()"
         >
-          Clue ({{ game.hintsLeft }} left) −3
+          Show a film ({{ game.filmsLeft }} left) −3
         </button>
         <button
           type="button"

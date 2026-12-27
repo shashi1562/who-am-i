@@ -30,7 +30,7 @@ function freshTurn() {
   return {
     card: null,
     answers: [], // 'yes' | 'no' | 'maybe', in the order the room gave them
-    hintsUsed: 0,
+    filmsShown: 0,
     wrongGuesses: 0,
     status: 'handoff', // handoff -> live -> over
     solved: false,
@@ -47,7 +47,7 @@ export const useGameStore = defineStore('game', {
   state: () => ({
     phase: 'home', // home | howto | setup | turn | between | results
     names: ['', '', ''],
-    deckId: 'mixed',
+    deckId: 'all',
     rounds: 1,
     timerSeconds: 90, // 0 = no timer
     muted: false,
@@ -59,7 +59,7 @@ export const useGameStore = defineStore('game', {
   }),
 
   getters: {
-    deck: (s) => DECKS[s.deckId] ?? DECKS.mixed,
+    deck: (s) => DECKS[s.deckId] ?? DECKS.all,
     slot: (s) => s.schedule[s.cursor] ?? null,
     currentPlayer(s) {
       return this.slot ? s.players[this.slot.player] : null
@@ -72,10 +72,10 @@ export const useGameStore = defineStore('game', {
       liveScore({
         questions: s.turn.answers.length,
         wrongGuesses: s.turn.wrongGuesses,
-        hintsUsed: s.turn.hintsUsed,
+        filmsShown: s.turn.filmsShown,
       }),
-    hintsLeft: (s) => (s.turn.card ? s.turn.card.h.length - s.turn.hintsUsed : 0),
-    revealedHints: (s) => (s.turn.card ? s.turn.card.h.slice(0, s.turn.hintsUsed) : []),
+    filmsLeft: (s) => (s.turn.card ? s.turn.card.f.length - s.turn.filmsShown : 0),
+    revealedFilms: (s) => (s.turn.card ? s.turn.card.f.slice(0, s.turn.filmsShown) : []),
     turnNumber: (s) => s.cursor + 1,
     turnsTotal: (s) => s.schedule.length,
     isFinalTurn: (s) => s.cursor >= s.schedule.length - 1,
@@ -190,9 +190,9 @@ export const useGameStore = defineStore('game', {
       sfx.tap()
     },
 
-    takeHint() {
-      if (this.turn.status !== 'live' || this.hintsLeft <= 0) return
-      this.turn.hintsUsed += 1
+    revealFilm() {
+      if (this.turn.status !== 'live' || this.filmsLeft <= 0) return
+      this.turn.filmsShown += 1
       sfx.maybe()
     },
 
@@ -221,7 +221,7 @@ export const useGameStore = defineStore('game', {
         solved,
         questions: t.answers.length,
         wrongGuesses: t.wrongGuesses,
-        hintsUsed: t.hintsUsed,
+        filmsShown: t.filmsShown,
       })
 
       const player = this.currentPlayer

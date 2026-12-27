@@ -11,7 +11,7 @@ vi.mock('../src/lib/feedback.js', () => ({
 
 function seat(store, names, opts = {}) {
   store.names = names
-  store.deckId = opts.deckId ?? 'mixed'
+  store.deckId = opts.deckId ?? 'all'
   store.rounds = opts.rounds ?? 1
   store.timerSeconds = opts.timerSeconds ?? 0
   store.startGame()
@@ -66,26 +66,34 @@ describe('game store', () => {
     expect(g.turn.answers).toEqual(['yes', 'no'])
   })
 
-  it('charges questions, wrong guesses and clues against the live score', () => {
+  it('charges questions, wrong guesses and film reveals against the live score', () => {
     const g = useGameStore()
     seat(g, ['A', 'B', 'C'])
     g.reveal()
     g.answer('yes')
     g.answer('no')
     g.wrongGuess()
-    g.takeHint()
+    g.revealFilm()
     expect(g.livePoints).toBe(SCORE.BASE - 2 - 2 - 3)
   })
 
-  it('stops handing out clues once the card runs out of them', () => {
+  it('stops revealing films once the actor has none left', () => {
     const g = useGameStore()
     seat(g, ['A', 'B', 'C'])
     g.reveal()
-    g.takeHint()
-    g.takeHint()
-    g.takeHint()
-    expect(g.turn.hintsUsed).toBe(2)
-    expect(g.hintsLeft).toBe(0)
+    const available = g.turn.card.f.length
+    for (let i = 0; i < available + 3; i++) g.revealFilm()
+    expect(g.turn.filmsShown).toBe(available)
+    expect(g.filmsLeft).toBe(0)
+    expect(g.revealedFilms).toEqual(g.turn.card.f)
+  })
+
+  it('reveals films in order, so the first one shown is the first listed', () => {
+    const g = useGameStore()
+    seat(g, ['A', 'B', 'C'])
+    g.reveal()
+    g.revealFilm()
+    expect(g.revealedFilms).toEqual([g.turn.card.f[0]])
   })
 
   it('undo takes back the last answer and refunds the point', () => {
@@ -135,7 +143,7 @@ describe('game store', () => {
 
   it('never repeats an identity across a whole game', () => {
     const g = useGameStore()
-    seat(g, ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], { rounds: 3, deckId: 'cartoon' })
+    seat(g, ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], { rounds: 3, deckId: 'stars' })
     const seen = []
     for (let i = 0; i < 24; i++) {
       seen.push(g.turn.card.n)
@@ -184,7 +192,7 @@ describe('game store', () => {
   it('remembers the setup between sessions', () => {
     const g = useGameStore()
     g.names = ['Shashi', 'Anu', 'Ravi']
-    g.deckId = 'telugu'
+    g.deckId = 'deep'
     g.rounds = 2
     g.timerSeconds = 60
     g.savePrefs()
@@ -193,7 +201,7 @@ describe('game store', () => {
     const fresh = useGameStore()
     fresh.init()
     expect(fresh.names).toEqual(['Shashi', 'Anu', 'Ravi'])
-    expect(fresh.deckId).toBe('telugu')
+    expect(fresh.deckId).toBe('deep')
     expect(fresh.rounds).toBe(2)
     expect(fresh.timerSeconds).toBe(60)
   })
@@ -202,7 +210,7 @@ describe('game store', () => {
     localStorage.setItem('who-am-i:prefs:v1', '{not json')
     const g = useGameStore()
     expect(() => g.init()).not.toThrow()
-    expect(g.deckId).toBe('mixed')
+    expect(g.deckId).toBe('all')
   })
 
   it('runs the clock down and ends the turn at zero', () => {

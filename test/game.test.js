@@ -32,11 +32,11 @@ describe('scoring', () => {
     expect(scoreTurn({ solved: true })).toBe(SCORE.BASE)
   })
 
-  it('charges 1 a question, 2 a wrong guess, 3 a clue', () => {
+  it('charges 1 a question, 2 a wrong guess, 3 a film reveal', () => {
     expect(scoreTurn({ solved: true, questions: 4 })).toBe(11)
     expect(scoreTurn({ solved: true, wrongGuesses: 2 })).toBe(11)
-    expect(scoreTurn({ solved: true, hintsUsed: 1 })).toBe(12)
-    expect(scoreTurn({ solved: true, questions: 3, wrongGuesses: 1, hintsUsed: 1 })).toBe(7)
+    expect(scoreTurn({ solved: true, filmsShown: 1 })).toBe(12)
+    expect(scoreTurn({ solved: true, questions: 3, wrongGuesses: 1, filmsShown: 1 })).toBe(7)
   })
 
   it('never drops a solve below the floor, however long it took', () => {
@@ -49,13 +49,13 @@ describe('scoring', () => {
   })
 
   it('liveScore matches what a solve would pay right now', () => {
-    const spend = { questions: 5, wrongGuesses: 1, hintsUsed: 1 }
+    const spend = { questions: 5, wrongGuesses: 1, filmsShown: 1 }
     expect(liveScore(spend)).toBe(scoreTurn({ solved: true, ...spend }))
   })
 })
 
 describe('dealCards', () => {
-  const deck = Array.from({ length: 10 }, (_, i) => ({ n: `C${i}`, h: ['a', 'b'] }))
+  const deck = Array.from({ length: 10 }, (_, i) => ({ n: `C${i}`, f: ['A', 'B'] }))
 
   it('never deals an identity already used this game', () => {
     const used = deck.slice(0, 9).map((c) => c.n)
@@ -125,17 +125,24 @@ describe('winners', () => {
 })
 
 describe('decks', () => {
-  it('every card has a name and exactly two clues', () => {
+  it('every actor has a name and at least two films to spend', () => {
     for (const deck of DECK_LIST) {
       for (const card of deck.cards) {
         expect(card.n.trim().length).toBeGreaterThan(0)
-        expect(card.h).toHaveLength(2)
-        card.h.forEach((h) => expect(h.trim().length).toBeGreaterThan(10))
+        expect(card.f.length).toBeGreaterThanOrEqual(2)
+        expect(card.f.length).toBeLessThanOrEqual(4)
+        card.f.forEach((film) => expect(film.trim().length).toBeGreaterThan(1))
       }
     }
   })
 
-  it('holds no duplicate identities, so a game never repeats one', () => {
+  it('never lists the same film twice for one actor', () => {
+    for (const card of DECKS.all.cards) {
+      expect(new Set(card.f).size).toBe(card.f.length)
+    }
+  })
+
+  it('holds no duplicate actors, so a game never repeats one', () => {
     for (const deck of DECK_LIST) {
       const names = deck.cards.map((c) => c.n)
       expect(new Set(names).size).toBe(names.length)
@@ -146,9 +153,12 @@ describe('decks', () => {
     for (const deck of DECK_LIST) expect(deck.cards.length).toBeGreaterThanOrEqual(24)
   })
 
-  it('mixes both source decks into Full Masala', () => {
-    expect(DECKS.mixed.cards).toHaveLength(
-      DECKS.cartoon.cards.length + DECKS.telugu.cards.length,
-    )
+  it('mixes both source decks into Full House', () => {
+    expect(DECKS.all.cards).toHaveLength(DECKS.stars.cards.length + DECKS.deep.cards.length)
+  })
+
+  it('keeps Star Power free of the Deep Cuts names', () => {
+    const deep = new Set(DECKS.deep.cards.map((c) => c.n))
+    expect(DECKS.stars.cards.some((c) => deep.has(c.n))).toBe(false)
   })
 })

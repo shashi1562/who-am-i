@@ -2,9 +2,10 @@ export const MIN_PLAYERS = 3
 export const MAX_PLAYERS = 8
 
 // Scoring. You start a turn worth BASE and spend it: every question you make
-// the room answer costs 1, a wrong guess costs 2, a clue costs 3. Solve it and
-// you keep what is left, never less than FLOOR. Fail and you keep nothing.
-export const SCORE = { BASE: 15, FLOOR: 3, QUESTION: 1, WRONG: 2, HINT: 3 }
+// the room answer costs 1, a wrong guess costs 2, revealing one of your films
+// costs 3. Solve it and you keep what is left, never less than FLOOR.
+// Fail and you keep nothing.
+export const SCORE = { BASE: 15, FLOOR: 3, QUESTION: 1, WRONG: 2, FILM: 3 }
 
 /** Fisher-Yates. Pure: returns a new array, never touches the input. */
 export function shuffle(items, rng = Math.random) {
@@ -17,16 +18,16 @@ export function shuffle(items, rng = Math.random) {
 }
 
 /** What this turn is worth right now, if the player solves it on this breath. */
-export function liveScore({ questions = 0, wrongGuesses = 0, hintsUsed = 0 } = {}) {
+export function liveScore({ questions = 0, wrongGuesses = 0, filmsShown = 0 } = {}) {
   const spent =
-    questions * SCORE.QUESTION + wrongGuesses * SCORE.WRONG + hintsUsed * SCORE.HINT
+    questions * SCORE.QUESTION + wrongGuesses * SCORE.WRONG + filmsShown * SCORE.FILM
   return Math.max(SCORE.FLOOR, SCORE.BASE - spent)
 }
 
 /** Final points for a finished turn. Only a solve pays. */
-export function scoreTurn({ solved, questions = 0, wrongGuesses = 0, hintsUsed = 0 } = {}) {
+export function scoreTurn({ solved, questions = 0, wrongGuesses = 0, filmsShown = 0 } = {}) {
   if (!solved) return 0
-  return liveScore({ questions, wrongGuesses, hintsUsed })
+  return liveScore({ questions, wrongGuesses, filmsShown })
 }
 
 /**

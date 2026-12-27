@@ -23,7 +23,7 @@ const cost = computed(() =>
   [
     { l: 'Questions asked', v: t.value.answers.length, each: 1 },
     { l: 'Wrong guesses', v: t.value.wrongGuesses, each: 2 },
-    { l: 'Clues taken', v: t.value.hintsUsed, each: 3 },
+    { l: 'Films shown', v: t.value.filmsShown, each: 3 },
   ].filter((r) => r.v > 0),
 )
 </script>
