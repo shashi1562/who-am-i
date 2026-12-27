@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRoomStore } from '../stores/room.js'
 import PlayerAvatar from './PlayerAvatar.vue'
+import Icon from './Icon.vue'
 
 const room = useRoomStore()
 const open = ref(true)
@@ -15,16 +16,19 @@ const open = ref(true)
       :aria-expanded="open"
       @click="open = !open"
     >
-      <h3 class="font-display text-lg font-bold text-ink">🎴 Cards on the table</h3>
+      <h3 class="flex items-center gap-2 font-display text-lg font-bold text-ink">
+        <Icon name="cards" :size="20" class="text-violet-600" /> Cards on the table
+      </h3>
       <span class="flex items-center gap-2">
         <span class="text-xs font-semibold text-ink-faint">
           {{ open ? 'Hide' : 'Show' }}
         </span>
-        <span
+        <Icon
+          name="chevron"
+          :size="18"
           class="text-ink-faint transition-transform duration-200"
           :class="open ? 'rotate-180' : ''"
-          >▾</span
-        >
+        />
       </span>
     </button>
 
@@ -66,8 +70,8 @@ const open = ref(true)
         </span>
         <span
           v-else
-          class="shrink-0 rounded-full bg-surface-sink px-3 py-1 font-display text-sm font-bold text-ink-faint"
-          >🙈 hidden</span
+          class="flex shrink-0 items-center gap-1.5 rounded-full bg-surface-sink px-3 py-1 font-display text-sm font-bold text-ink-faint"
+          ><Icon name="eye-off" :size="15" /> hidden</span
         >
       </li>
     </ul>

@@ -4,6 +4,7 @@ import confetti from 'canvas-confetti'
 import { useRoomStore } from '../../stores/room.js'
 import PopButton from '../../components/PopButton.vue'
 import PlayerAvatar from '../../components/PlayerAvatar.vue'
+import Icon from '../../components/Icon.vue'
 
 const room = useRoomStore()
 
@@ -13,7 +14,8 @@ const unfinished = computed(() =>
     .filter((uid) => !room.room.progress?.[uid]?.solved)
     .map((uid) => ({ uid, name: room.players[uid]?.name ?? '', actor: room.secretOf(uid)?.actor })),
 )
-const medal = ['🥇', '🥈', '🥉']
+// Gold, silver, bronze — drawn, not emoji, so they match everything else.
+const medal = ['text-sunny', 'text-ink-faint', 'text-tangerine']
 
 onMounted(() => {
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
@@ -49,7 +51,7 @@ onMounted(() => {
           :class="i === 0 ? 'bg-sunny/30' : 'bg-surface'"
           :style="{ animationDelay: `${i * 90}ms` }"
         >
-          <span class="text-2xl">{{ medal[i] ?? '🎖️' }}</span>
+          <Icon name="medal" :size="30" :class="medal[i] ?? 'text-ink-faint'" />
           <PlayerAvatar :seed="p.uid" :size="46" ring="done" />
           <div class="min-w-0 flex-1">
             <p class="truncate font-display text-lg font-bold text-ink">

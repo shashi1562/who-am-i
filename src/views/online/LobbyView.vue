@@ -4,6 +4,7 @@ import { useRoomStore } from '../../stores/room.js'
 import { MAX_PLAYERS, MIN_PLAYERS } from '../../lib/room.js'
 import PopButton from '../../components/PopButton.vue'
 import PlayerAvatar from '../../components/PlayerAvatar.vue'
+import Icon from '../../components/Icon.vue'
 
 const room = useRoomStore()
 const copied = ref(false)
@@ -41,7 +42,8 @@ async function copyCode() {
         {{ room.code }}
       </p>
       <PopButton tone="lilac" size="sm" class="mt-3" @click="copyCode">
-        {{ copied ? '✓ Copied' : '📋 Copy code' }}
+        <Icon :name="copied ? 'check' : 'copy'" :size="17" />
+        {{ copied ? 'Copied' : 'Copy code' }}
       </PopButton>
     </div>
 

@@ -4,15 +4,16 @@ import { useRoomStore } from '../../stores/room.js'
 import PopButton from '../../components/PopButton.vue'
 import PlayerAvatar from '../../components/PlayerAvatar.vue'
 import CardsOnTable from '../../components/CardsOnTable.vue'
+import Icon from '../../components/Icon.vue'
 
 const room = useRoomStore()
 const draft = ref('')
 const guessDraft = ref('')
 
 const TABS = [
-  { id: 'players', icon: '👥', label: 'Players' },
-  { id: 'history', icon: '🕐', label: 'History' },
-  { id: 'board', icon: '🏆', label: 'Leaderboard' },
+  { id: 'players', icon: 'users', label: 'Players' },
+  { id: 'history', icon: 'clock', label: 'History' },
+  { id: 'board', icon: 'trophy', label: 'Leaderboard' },
 ]
 
 const activeName = computed(() => room.players[room.activeUid]?.name ?? '')
@@ -82,7 +83,8 @@ function submitGuess() {
             {{ uid === room.me ? 'You' : room.players[uid]?.name }}
           </p>
           <p class="font-display text-xs font-bold text-sunny">
-            ★ {{ room.room.progress?.[uid]?.score ?? 0 }}
+            <Icon name="star" :size="12" class="inline" />
+            {{ room.room.progress?.[uid]?.score ?? 0 }}
           </p>
         </div>
       </div>
@@ -94,7 +96,7 @@ function submitGuess() {
         <div class="flex items-center justify-between">
           <h2 class="font-display text-2xl font-bold text-coral">Your turn!</h2>
           <span class="pill bg-surface-sink text-violet-700">
-            ★ worth {{ room.myWorth }}
+            <Icon name="star" :size="14" /> worth {{ room.myWorth }}
           </span>
         </div>
 
@@ -110,7 +112,9 @@ function submitGuess() {
               class="rounded-2xl bg-sky p-3 text-left text-white shadow-[0_5px_0_theme(colors.sky.deep)] transition active:translate-y-[3px] active:shadow-[0_2px_0_theme(colors.sky.deep)]"
               @click="room.composing = true"
             >
-              <span class="grid h-8 w-8 place-items-center rounded-xl bg-white/25 font-bold">?</span>
+              <span class="grid h-8 w-8 place-items-center rounded-xl bg-white/25">
+                <Icon name="help" :size="18" />
+              </span>
               <p class="mt-2 font-display text-base font-bold leading-tight">Ask question</p>
               <p class="mt-0.5 text-xs leading-snug text-white/85">Costs 1 point</p>
             </button>
@@ -119,7 +123,9 @@ function submitGuess() {
               class="rounded-2xl bg-tangerine p-3 text-left text-white shadow-[0_5px_0_theme(colors.tangerine.deep)] transition active:translate-y-[3px] active:shadow-[0_2px_0_theme(colors.tangerine.deep)]"
               @click="room.guessing = true"
             >
-              <span class="grid h-8 w-8 place-items-center rounded-xl bg-white/25">💡</span>
+              <span class="grid h-8 w-8 place-items-center rounded-xl bg-white/25">
+                <Icon name="bulb" :size="18" />
+              </span>
               <p class="mt-2 font-display text-base font-bold leading-tight">Make a guess</p>
               <p class="mt-0.5 text-xs leading-snug text-white/85">Wrong costs 2</p>
             </button>
@@ -127,11 +133,11 @@ function submitGuess() {
 
           <button
             type="button"
-            class="mt-2.5 w-full rounded-2xl bg-surface py-2.5 font-display text-sm font-bold text-violet-700 disabled:opacity-40"
+            class="mt-2.5 flex w-full items-center justify-center gap-2 rounded-2xl bg-surface py-2.5 font-display text-sm font-bold text-violet-700 disabled:opacity-40"
             :disabled="room.filmsLeft <= 0"
             @click="room.showFilm()"
           >
-            🎞️ Reveal one of my films · costs 3
+            <Icon name="film" :size="17" /> Reveal one of my films · costs 3
           </button>
         </template>
       </template>
@@ -183,7 +189,9 @@ function submitGuess() {
     <div class="card mt-3 flex-1 p-4">
       <template v-if="room.tab === 'history'">
         <div class="flex items-baseline justify-between">
-          <h3 class="font-display text-lg font-bold text-ink">🕐 Question history</h3>
+          <h3 class="flex items-center gap-2 font-display text-lg font-bold text-ink">
+            <Icon name="clock" :size="20" class="text-violet-600" /> Question history
+          </h3>
           <span class="text-xs font-semibold text-ink-faint">
             {{ room.history.length }} entr{{ room.history.length === 1 ? 'y' : 'ies' }}
           </span>
@@ -200,24 +208,33 @@ function submitGuess() {
               <p v-if="h.type === 'ask'" class="font-display text-base font-semibold text-ink">
                 {{ h.question }}
               </p>
-              <p v-else-if="h.type === 'film'" class="font-display text-base font-semibold text-ink">
-                🎞️ Revealed a film — {{ h.film }}
+              <p
+                v-else-if="h.type === 'film'"
+                class="flex items-center gap-1.5 font-display text-base font-semibold text-ink"
+              >
+                <Icon name="film" :size="16" class="text-violet-600" /> Revealed
+                {{ h.film }}
               </p>
-              <p v-else class="font-display text-base font-semibold text-ink">
-                💡 Guessed “{{ h.guess }}”
+              <p
+                v-else
+                class="flex items-center gap-1.5 font-display text-base font-semibold text-ink"
+              >
+                <Icon name="bulb" :size="16" class="text-tangerine" /> Guessed “{{ h.guess }}”
               </p>
             </div>
             <span
               v-if="h.type === 'ask'"
               class="shrink-0 rounded-full px-3 py-1 font-display text-sm font-bold text-white"
               :class="h.answer === 'yes' ? 'bg-grass' : 'bg-coral'"
-              >{{ h.answer === 'yes' ? '✓ YES' : '✕ NO' }}</span
+              ><Icon :name="h.answer === 'yes' ? 'check' : 'close'" :size="13" :stroke="3" />
+              {{ h.answer === 'yes' ? 'YES' : 'NO' }}</span
             >
             <span
               v-else-if="h.type === 'guess'"
               class="shrink-0 rounded-full px-3 py-1 font-display text-sm font-bold text-white"
               :class="h.correct ? 'bg-grass' : 'bg-coral'"
-              >{{ h.correct ? '✓ GOT IT' : '✕ NOPE' }}</span
+              ><Icon :name="h.correct ? 'check' : 'close'" :size="13" :stroke="3" />
+              {{ h.correct ? 'GOT IT' : 'NOPE' }}</span
             >
           </li>
         </ul>
@@ -227,7 +244,9 @@ function submitGuess() {
       </template>
 
       <template v-else-if="room.tab === 'players'">
-        <h3 class="font-display text-lg font-bold text-ink">👥 Players</h3>
+        <h3 class="flex items-center gap-2 font-display text-lg font-bold text-ink">
+          <Icon name="users" :size="20" class="text-violet-600" /> Players
+        </h3>
         <ul class="mt-3 space-y-2">
           <li
             v-for="uid in room.order"
@@ -254,15 +273,17 @@ function submitGuess() {
             >
             <span
               v-else
-              class="shrink-0 rounded-full bg-surface-sink px-3 py-1 font-display text-sm font-bold text-ink-faint"
-              >🙈 hidden</span
+              class="flex shrink-0 items-center gap-1.5 rounded-full bg-surface-sink px-3 py-1 font-display text-sm font-bold text-ink-faint"
+              ><Icon name="eye-off" :size="15" /> hidden</span
             >
           </li>
         </ul>
       </template>
 
       <template v-else>
-        <h3 class="font-display text-lg font-bold text-ink">🏆 Leaderboard</h3>
+        <h3 class="flex items-center gap-2 font-display text-lg font-bold text-ink">
+          <Icon name="trophy" :size="20" class="text-sunny" /> Leaderboard
+        </h3>
         <ol class="mt-3 space-y-2">
           <li
             v-for="(p, i) in room.standings"
@@ -321,8 +342,12 @@ function submitGuess() {
           </span>
         </div>
         <div class="mt-4 grid grid-cols-2 gap-3">
-          <PopButton tone="grass" size="lg" @click="room.answer('yes')">✓ Yes</PopButton>
-          <PopButton tone="coral" size="lg" @click="room.answer('no')">✕ No</PopButton>
+          <PopButton tone="grass" size="lg" @click="room.answer('yes')">
+            <Icon name="check" :size="22" :stroke="3" /> Yes
+          </PopButton>
+          <PopButton tone="coral" size="lg" @click="room.answer('no')">
+            <Icon name="close" :size="22" :stroke="3" /> No
+          </PopButton>
         </div>
         <button
           type="button"
@@ -414,7 +439,7 @@ function submitGuess() {
           :class="room.tab === t.id ? 'bg-surface text-violet-700' : 'text-ink-faint'"
           @click="room.tab = t.id"
         >
-          <span class="text-lg leading-none">{{ t.icon }}</span>
+          <Icon :name="t.icon" :size="21" />
           <span class="font-display text-xs font-semibold">{{ t.label }}</span>
         </button>
       </div>

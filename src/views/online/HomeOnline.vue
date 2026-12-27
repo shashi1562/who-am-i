@@ -5,6 +5,7 @@ import { DECKS } from '../../data/decks.js'
 import { shuffle } from '../../lib/game.js'
 import PopButton from '../../components/PopButton.vue'
 import PlayerAvatar from '../../components/PlayerAvatar.vue'
+import Icon from '../../components/Icon.vue'
 
 const room = useRoomStore()
 
@@ -16,14 +17,14 @@ const marquee = computed(() => {
 const total = computed(() => room.packCards.length)
 
 const PACKS = [
-  { id: 'stars', tone: 'bg-tangerine', icon: '🎬' },
-  { id: 'deep', tone: 'bg-sky', icon: '🎞️' },
+  { id: 'stars', tone: 'bg-tangerine', icon: 'star' },
+  { id: 'deep', tone: 'bg-sky', icon: 'film' },
 ]
 
 const features = [
-  { icon: '👁', tone: 'bg-sky', t: 'Everyone sees', d: 'your secret card, except you' },
-  { icon: '💬', tone: 'bg-tangerine', t: 'Ask yes/no', d: 'questions to the room' },
-  { icon: '⭐', tone: 'bg-grass', t: 'Guess fast', d: 'fewer questions, more points' },
+  { icon: 'eye', tone: 'bg-sky', t: 'Everyone sees', d: 'your secret card, except you' },
+  { icon: 'chat', tone: 'bg-tangerine', t: 'Ask yes/no', d: 'questions to the room' },
+  { icon: 'star', tone: 'bg-grass', t: 'Guess fast', d: 'fewer questions, more points' },
 ]
 
 const canStart = computed(() => room.myName.trim().length >= 2)
@@ -71,10 +72,10 @@ const canStart = computed(() => room.myName.trim().length >= 2)
       <div class="grid grid-cols-3 gap-2 text-center">
         <div v-for="f in features" :key="f.t">
           <span
-            class="mx-auto grid h-11 w-11 place-items-center rounded-2xl text-xl shadow-inset"
+            class="mx-auto grid h-11 w-11 place-items-center rounded-2xl text-white shadow-inset"
             :class="f.tone"
-            >{{ f.icon }}</span
-          >
+            ><Icon :name="f.icon" :size="22"
+          /></span>
           <p class="mt-2 font-display text-sm font-semibold leading-tight text-ink">{{ f.t }}</p>
           <p class="mt-0.5 text-xs leading-snug text-ink-soft">{{ f.d }}</p>
         </div>
@@ -101,10 +102,10 @@ const canStart = computed(() => room.myName.trim().length >= 2)
         :disabled="!canStart"
         @click="room.host()"
       >
-        ▶ Create a room
+        <Icon name="play" :size="22" /> Create a room
       </PopButton>
       <PopButton tone="lilac" size="md" block class="mt-2.5" @click="room.go('howto')">
-        📘 How to play
+        <Icon name="book" :size="20" /> How to play
       </PopButton>
       <p v-if="!canStart" class="mt-2 text-center text-xs text-ink-faint">
         Add your name and you can open a room.
@@ -127,14 +128,14 @@ const canStart = computed(() => room.myName.trim().length >= 2)
           :aria-pressed="room.packs.includes(p.id)"
           @click="room.togglePack(p.id)"
         >
-          <span class="grid h-9 w-9 place-items-center rounded-xl bg-white/25 text-lg">{{
-            p.icon
-          }}</span>
+          <span class="grid h-9 w-9 place-items-center rounded-xl bg-white/25 text-white">
+            <Icon :name="p.icon" :size="19" />
+          </span>
           <span
             v-if="room.packs.includes(p.id)"
-            class="absolute right-3 top-3 grid h-6 w-6 place-items-center rounded-full bg-white text-sm font-bold text-grass"
-            >✓</span
-          >
+            class="absolute right-3 top-3 grid h-6 w-6 place-items-center rounded-full bg-white text-grass"
+            ><Icon name="check" :size="15" :stroke="3"
+          /></span>
           <p class="mt-3 font-display text-xl font-bold leading-tight">{{ DECKS[p.id].name }}</p>
           <p class="mt-1 text-xs leading-snug text-white/85">{{ DECKS[p.id].blurb }}</p>
           <span class="mt-2 inline-block rounded-full bg-black/20 px-2.5 py-0.5 text-xs font-bold">
@@ -152,7 +153,7 @@ const canStart = computed(() => room.myName.trim().length >= 2)
             :key="i"
             class="font-display text-sm font-semibold text-white/70"
           >
-            {{ n }} <span class="text-sunny">★</span>
+            {{ n }} <Icon name="star" :size="12" class="inline text-sunny" />
           </span>
         </div>
       </div>

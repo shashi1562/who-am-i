@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useRoomStore } from './stores/room.js'
+import Icon from './components/Icon.vue'
 import HomeOnline from './views/online/HomeOnline.vue'
 import HowToOnline from './views/online/HowToOnline.vue'
 import LobbyView from './views/online/LobbyView.vue'
@@ -36,10 +37,10 @@ onBeforeUnmount(() => room.teardown())
         aria-label="Leave the room"
         @click="room.leave()"
       >
-        ⎋
+        <Icon name="exit" :size="20" />
       </button>
       <span v-else class="pill bg-white/20 text-white">
-        🌐 Online · 3–8 players
+        <Icon name="globe" :size="16" /> Online · 3–8 players
       </span>
 
       <div v-if="inRoom" class="flex min-w-0 flex-1 items-center justify-center gap-2">
@@ -59,7 +60,7 @@ onBeforeUnmount(() => room.teardown())
         :aria-label="room.muted ? 'Unmute' : 'Mute'"
         @click="room.setMute(!room.muted)"
       >
-        {{ room.muted ? '🔇' : '🔊' }}
+        <Icon :name="room.muted ? 'volume-x' : 'volume'" :size="19" />
       </button>
     </header>
 
