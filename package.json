@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "rules:publish": "bash scripts/publish-rules.sh"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.3",

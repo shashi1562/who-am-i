@@ -95,8 +95,12 @@ the CineGuess `rooms` and `groupRooms` blocks forward unchanged for that reason 
 deploying either repo's file must not wipe the other's.
 
 ```
-npx firebase-tools deploy --only database --project guessmynum
+npm run rules:publish
 ```
+
+That signs in (browser, once), deploys, and then runs `scripts/check-db.mjs`
+to prove it worked — including both halves of the privacy rule. Preview what
+would go up, without signing in, with `DRY_RUN=1 npm run rules:publish`.
 
 ## Running it
 
