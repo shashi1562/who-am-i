@@ -418,7 +418,9 @@ export const useRoomStore = defineStore('room', {
           this.error = ''
         } else {
           this.error = e?.message ?? 'Something went wrong.'
-          setTimeout(() => (this.error = ''), 3200)
+          // Long enough to read and act on: a mistyped room code is the most
+          // common one, and three seconds is easy to miss.
+          setTimeout(() => (this.error = ''), 6500)
         }
         sfx.failed()
       } finally {
