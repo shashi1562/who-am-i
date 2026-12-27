@@ -54,6 +54,48 @@ each actor carries 2–4 films that can be bought one at a time as clues.
 
 Player names, deck, rounds and timer are remembered between sessions.
 
+## Online mode (in progress, `online-mode` branch)
+
+Everyone on their own phone, joining with a six-character room code. The turn
+engine and screens are built; the Firebase adapter is not, so the app currently
+runs against `src/lib/mockTransport.js` — bots fill the other seats on your own
+device. The banner in the room says so.
+
+**Your own card is withheld, not merely hidden.** It is never sent to your
+device while the game runs, and is released only once the room is done so you
+still find out who you were. The database rules enforce exactly that:
+
+```
+secrets/$uid  .read = auth.uid != $uid  ||  meta/status == 'done'
+```
+
+Read permission is granted per child path and never at the room node, because
+Realtime Database read rules cascade downward and cannot be narrowed by a
+descendant — granting read on the room would expose every secret in it.
+
+### Expected database layout
+
+```
+whoamiRooms/<CODE>/
+  meta/     status, hostId, packs, createdAt
+  players/  <uid> -> { name, joinedAt }
+  progress/ <uid> -> { turns, questions, wrongGuesses, filmsShown, solved, score }
+  turn/     { seat, pending }
+  history/  append-only list of asks, guesses and film reveals
+  secrets/  <uid> -> { actor, films }
+```
+
+The in-memory room object is flat; the adapter maps `status` onto `meta/status`,
+which is the path the rules check.
+
+**Publishing the rules replaces the whole project's ruleset.** This file carries
+the CineGuess `rooms` and `groupRooms` blocks forward unchanged for that reason —
+deploying either repo's file must not wipe the other's.
+
+```
+npx firebase-tools deploy --only database --project guessmynum
+```
+
 ## Running it
 
 ```bash
