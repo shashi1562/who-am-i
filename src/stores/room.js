@@ -63,6 +63,7 @@ export const useRoomStore = defineStore('room', {
     players: (s) => s.room?.players ?? {},
     history: (s) => s.room?.history ?? [],
     pending: (s) => s.room?.turn?.pending ?? null,
+    pendingIsGuess: (s) => s.room?.turn?.pending?.type === 'guess',
     activeUid: (s) => s.room?.order?.[s.room?.turn?.seat ?? -1] ?? null,
     isMyTurn() {
       return this.activeUid === this.me
@@ -340,6 +341,14 @@ export const useRoomStore = defineStore('room', {
     guess(name) {
       this.guessing = false
       return this.guard(() => transport.guess(name))
+    },
+
+    /** Rule on the guess put to me. I can see their card; they cannot. */
+    judge(correct) {
+      return this.guard(async () => {
+        await transport.judge(correct)
+        correct ? sfx.solved() : sfx.no()
+      })
     },
 
     setRounds(n) {

@@ -13,6 +13,8 @@ import {
 import {
   RoomError,
   chatMessage,
+  judgeGuess,
+  proposeGuess,
   isTurnExpired,
   kickPlayer,
   answerPending,
@@ -570,5 +572,69 @@ describe('skip and chat', () => {
     expect(chatMessage({ uid: 'u', name: 'A', text: '  hi  ' })).toMatchObject({ text: 'hi' })
     expect(chatMessage({ uid: 'u', name: 'A', text: 'x'.repeat(500) }).text).toHaveLength(200)
     expect(chatMessage({ uid: 'u', name: 'A'.repeat(50), text: 'hi' }).name).toHaveLength(14)
+  })
+})
+
+describe('judging a guess', () => {
+  const r3 = () => {
+    const players = { u0: { name: 'A', joinedAt: 0 }, u1: { name: 'B', joinedAt: 1 }, u2: { name: 'C', joinedAt: 2 } }
+    const order = seatOrder(players)
+    return startRoom({ status: 'lobby', hostId: 'u0', players, order, settings: { rounds: 4, turnSeconds: 0 } }, CARDS, deps)
+  }
+  const propose = (r, over) =>
+    proposeGuess(r, { by: uidOnTurn(r), guess: 'Someone', answererUid: r.order[1], ...over })
+
+  it('a guess waits to be judged and does not spend the turn yet', () => {
+    let r = r3()
+    const by = uidOnTurn(r)
+    r = propose(r)
+    expect(r.turn.pending).toMatchObject({ type: 'guess', guess: 'Someone', askerUid: by })
+    expect(progressFor(r.progress, by).turns).toBe(0)
+    expect(r.history).toHaveLength(0)
+  })
+
+  it('only the designated judge may rule on it', () => {
+    let r = r3()
+    r = propose(r)
+    expect(() => judgeGuess(r, { by: r.order[2], correct: true }, deps)).toThrow(/someone else/i)
+  })
+
+  it('a correct ruling banks the points and names the actor', () => {
+    let r = r3()
+    const by = uidOnTurn(r)
+    r = propose(r)
+    r = judgeGuess(r, { by: r.order[1], correct: true }, deps)
+    expect(progressFor(r.progress, by).solved).toBe(true)
+    expect(r.history.at(-1)).toMatchObject({ type: 'guess', correct: true })
+    expect(r.history.at(-1).actor).toBeTruthy()
+    expect(r.turn.pending).toBeNull()
+  })
+
+  it('a wrong ruling costs two and passes the turn on', () => {
+    let r = r3()
+    const by = uidOnTurn(r)
+    r = propose(r)
+    r = judgeGuess(r, { by: r.order[1], correct: false }, deps)
+    expect(progressFor(r.progress, by)).toMatchObject({ solved: false, wrongGuesses: 1 })
+    expect(uidOnTurn(r)).not.toBe(by)
+  })
+
+  it('refuses to answer a guess yes or no, or to void it', () => {
+    let r = r3()
+    r = propose(r)
+    expect(() => answerPending(r, { by: r.order[1], answer: 'yes' }, deps)).toThrow(/guess to judge/i)
+    expect(() => voidPending(r, { by: r.order[1] })).toThrow(/right or wrong/i)
+  })
+
+  it('will not let a player guess out of turn or twice at once', () => {
+    let r = r3()
+    expect(() => propose(r, { by: r.order[2] })).toThrow(/not your turn/i)
+    r = propose(r)
+    expect(() => propose(r)).toThrow(/already/i)
+  })
+
+  it('refuses an empty guess', () => {
+    const r = r3()
+    expect(() => propose(r, { guess: '   ' })).toThrow(/type the name/i)
   })
 })

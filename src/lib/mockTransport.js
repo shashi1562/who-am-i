@@ -16,8 +16,10 @@ import {
   applyAction,
   askQuestion,
   chatMessage,
+  judgeGuess,
   kickPlayer,
   progressFor,
+  proposeGuess,
   startRoom,
   voidPending,
 } from './online.js'
@@ -181,11 +183,12 @@ export function createMockTransport({
       setRoom({ ...room, settings: { ...room.settings, ...next } })
     },
     guess(name) {
-      const correct =
-        String(name).trim().toLowerCase() === room.secrets[me].actor.toLowerCase()
       setRoom(
-        applyAction(room, { by: me, type: 'guess', guess: name, correct, at: Date.now() }, deps),
+        proposeGuess(room, { by: me, guess: name, answererUid: answererUid(), at: Date.now() }),
       )
+    },
+    judge(correct) {
+      setRoom(judgeGuess(room, { by: me, correct, at: Date.now() }, deps))
     },
     showFilm() {
       setRoom(applyAction(room, { by: me, type: 'film', at: Date.now() }, deps))
@@ -218,8 +221,17 @@ export function createMockTransport({
 
   function botAnswers(pending) {
     if (destroyed || room?.turn?.pending !== pending) return
-    const truth =
-      typeof pending.truth === 'boolean' ? pending.truth : Math.random() < 0.45
+
+    if (pending.type === 'guess') {
+      // The judge can see the card, so this ruling is honest.
+      const card = room.secrets[pending.askerUid]
+      const correct =
+        String(pending.guess).trim().toLowerCase() === String(card?.actor).toLowerCase()
+      setRoom(judgeGuess(room, { by: pending.answererUid, correct, at: Date.now() }, deps))
+      return
+    }
+
+    const truth = typeof pending.truth === 'boolean' ? pending.truth : Math.random() < 0.45
     setRoom(answerPending(room, { by: pending.answererUid, answer: truth ? 'yes' : 'no', at: Date.now() }, deps))
   }
 
@@ -259,14 +271,15 @@ export function createMockTransport({
     // The longer a bot has been going, the likelier it commits to a guess.
     const guessOdds = Math.min(0.55, 0.05 + p.turns * 0.12)
     if (p.turns >= 2 && Math.random() < guessOdds) {
-      const correct = Math.random() < 0.65
+      const right = Math.random() < 0.65
       const wrong = deck[Math.floor(Math.random() * deck.length)].n
       setRoom(
-        applyAction(
-          room,
-          { by: uid, type: 'guess', guess: correct ? card.actor : wrong, correct, at: Date.now() },
-          deps,
-        ),
+        proposeGuess(room, {
+          by: uid,
+          guess: right ? card.actor : wrong,
+          answererUid: room.order[answererSeat(room.order, room.turn.seat)],
+          at: Date.now(),
+        }),
       )
       return
     }

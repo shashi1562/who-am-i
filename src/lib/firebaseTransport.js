@@ -41,7 +41,9 @@ import {
   applyAction,
   askQuestion,
   chatMessage,
+  judgeGuess,
   kickPlayer,
+  proposeGuess,
   startRoom,
   voidPending,
 } from './online.js'
@@ -331,22 +333,19 @@ export function createFirebaseTransport() {
       await set(at('turn'), next.turn)
     },
 
+    /** Put the guess to the judge. We are the one player who cannot rule on it. */
     async guess(name) {
-      const mine = mirror.secrets[me]
-      if (!mine) {
-        // Correct for your own card is judged where the card is readable: by
-        // everybody else. Until that is wired, compare on the server copy.
-        const snap = await get(at(`secrets/${me}`))
-        if (!snap.exists()) throw new RoomError('no-card', 'Your card has not been dealt yet.')
-      }
-      const actor = (await get(at(`secrets/${me}/actor`))).val()
-      const correct = String(name).trim().toLowerCase() === String(actor).toLowerCase()
-      const next = applyAction(
+      const next = proposeGuess(
         { ...mirror },
-        { by: me, type: 'guess', guess: name, correct, at: Date.now() },
-        deps,
+        { by: me, guess: name, answererUid: answerer(), at: Date.now() },
       )
-      await commit(next, { expectSeat: mirror.turn.seat, expectPending: null })
+      await set(at('turn'), next.turn)
+    },
+
+    async judge(correct) {
+      const pendingAt = mirror.turn.pending?.at ?? null
+      const next = judgeGuess({ ...mirror }, { by: me, correct, at: Date.now() }, deps)
+      await commit(next, { expectSeat: mirror.turn.seat, expectPending: pendingAt })
     },
 
     /** Host only. The rule allows the write; the reducer decides if it is legal. */

@@ -226,14 +226,55 @@ export function askQuestion(room, { by, question, answererUid, at = 0 }) {
 
   return {
     ...room,
-    turn: { ...room.turn, pending: { question: text.slice(0, 140), askerUid: by, answererUid, at } },
+    turn: {
+      ...room.turn,
+      pending: { type: 'question', question: text.slice(0, 140), askerUid: by, answererUid, at },
+    },
   }
+}
+
+/**
+ * A guess cannot be judged by the person making it: they are the one player
+ * forbidden from reading their own card. So it goes to the same player who
+ * answers their questions, who can see it.
+ */
+export function proposeGuess(room, { by, guess, answererUid, at = 0 }) {
+  if (!room || room.status !== 'playing') throw new RoomError('not-playing', 'The game is not running.')
+  const activeUid = (room.order ?? [])[room.turn?.seat ?? -1]
+  if (!activeUid || by !== activeUid) throw new RoomError('not-your-turn', 'It is not your turn.')
+  if (room.turn?.pending) throw new RoomError('already-asking', 'You already have one out.')
+  const text = String(guess ?? '').trim()
+  if (!text) throw new RoomError('empty-guess', 'Type the name you are guessing.')
+  if (!answererUid || answererUid === by) throw new RoomError('bad-answerer', 'Someone else must judge it.')
+
+  return {
+    ...room,
+    turn: {
+      ...room.turn,
+      pending: { type: 'guess', guess: text.slice(0, 60), askerUid: by, answererUid, at },
+    },
+  }
+}
+
+/** The judge says whether the guess was right, and the turn is spent. */
+export function judgeGuess(room, { by, correct, at = 0 }, deps) {
+  const pending = room?.turn?.pending
+  if (!pending || pending.type !== 'guess') throw new RoomError('nothing-pending', 'There is no guess waiting.')
+  if (by !== pending.answererUid) throw new RoomError('not-answerer', 'Someone else is judging.')
+
+  const cleared = { ...room, turn: { ...room.turn, pending: null } }
+  return applyAction(
+    cleared,
+    { by: pending.askerUid, type: 'guess', guess: pending.guess, correct: Boolean(correct), at },
+    deps,
+  )
 }
 
 /** Step two: the designated answerer says yes or no, and the turn is spent. */
 export function answerPending(room, { by, answer, at = 0 }, deps) {
   const pending = room?.turn?.pending
   if (!pending) throw new RoomError('nothing-pending', 'There is no question waiting.')
+  if (pending.type === 'guess') throw new RoomError('wrong-kind', 'That one is a guess to judge.')
   if (by !== pending.answererUid) throw new RoomError('not-answerer', 'Someone else is answering.')
   if (!ANSWERS.includes(answer)) throw new RoomError('bad-answer', 'The answer must be yes or no.')
 
@@ -253,6 +294,7 @@ export function answerPending(room, { by, answer, at = 0 }, deps) {
 export function voidPending(room, { by }) {
   const pending = room?.turn?.pending
   if (!pending) throw new RoomError('nothing-pending', 'There is no question waiting.')
+  if (pending.type === 'guess') throw new RoomError('wrong-kind', 'A guess is right or wrong, not unanswerable.')
   if (by !== pending.answererUid) throw new RoomError('not-answerer', 'Someone else is answering.')
   return { ...room, turn: { ...room.turn, pending: null } }
 }

@@ -138,9 +138,13 @@ function submitGuess() {
           </div>
         </div>
 
-        <p v-if="room.pending" class="mt-3 rounded-2xl bg-surface px-3 py-2.5 text-sm font-semibold text-ink-soft">
-          Waiting on {{ room.players[room.pending.answererUid]?.name }} to answer
-          “{{ room.pending.question }}”…
+        <p
+          v-if="room.pending"
+          class="mt-3 rounded-2xl bg-surface px-3 py-2.5 text-sm font-semibold text-ink-soft"
+        >
+          Waiting on {{ room.players[room.pending.answererUid]?.name }} to
+          {{ room.pendingIsGuess ? 'rule on' : 'answer' }}
+          “{{ room.pendingIsGuess ? room.pending.guess : room.pending.question }}”…
         </p>
 
         <template v-else>
@@ -444,16 +448,17 @@ function submitGuess() {
           <PlayerAvatar :seed="room.pending.askerUid" :size="44" />
           <div class="min-w-0 flex-1">
             <p class="text-xs font-bold text-sunny">
-              {{ pendingAsker }} is asking about their identity
+              {{ pendingAsker }}
+              {{ room.pendingIsGuess ? 'thinks they have it' : 'is asking about their identity' }}
             </p>
             <p class="mt-0.5 font-display text-lg font-bold leading-snug text-white">
-              “{{ room.pending.question }}”
+              “{{ room.pendingIsGuess ? room.pending.guess : room.pending.question }}”
             </p>
           </div>
           <span
             class="shrink-0 rounded-lg bg-sunny px-2 py-1 text-center font-display text-xs font-bold leading-tight text-ink"
           >
-            YOU<br />ANSWER
+            YOU<br />{{ room.pendingIsGuess ? 'JUDGE' : 'ANSWER' }}
           </span>
         </div>
 
@@ -466,21 +471,32 @@ function submitGuess() {
             {{ room.secretOf(room.pending.askerUid)?.actor ?? '—' }}
           </span>
         </div>
-        <div class="mt-4 grid grid-cols-2 gap-3">
-          <PopButton tone="grass" size="lg" @click="room.answer('yes')">
-            <Icon name="check" :size="22" :stroke="3" /> Yes
+        <div v-if="room.pendingIsGuess" class="mt-4 grid grid-cols-2 gap-3">
+          <PopButton tone="grass" size="lg" @click="room.judge(true)">
+            <Icon name="check" :size="22" :stroke="3" /> Correct
           </PopButton>
-          <PopButton tone="coral" size="lg" @click="room.answer('no')">
-            <Icon name="close" :size="22" :stroke="3" /> No
+          <PopButton tone="coral" size="lg" @click="room.judge(false)">
+            <Icon name="close" :size="22" :stroke="3" /> Wrong
           </PopButton>
         </div>
-        <button
-          type="button"
-          class="mt-3 w-full text-center text-sm font-semibold text-white/50 underline-offset-4 hover:underline"
-          @click="room.skipAnswer()"
-        >
-          Can't answer that yes or no — ask again
-        </button>
+
+        <template v-else>
+          <div class="mt-4 grid grid-cols-2 gap-3">
+            <PopButton tone="grass" size="lg" @click="room.answer('yes')">
+              <Icon name="check" :size="22" :stroke="3" /> Yes
+            </PopButton>
+            <PopButton tone="coral" size="lg" @click="room.answer('no')">
+              <Icon name="close" :size="22" :stroke="3" /> No
+            </PopButton>
+          </div>
+          <button
+            type="button"
+            class="mt-3 w-full text-center text-sm font-semibold text-white/50 underline-offset-4 hover:underline"
+            @click="room.skipAnswer()"
+          >
+            Can't answer that yes or no — ask again
+          </button>
+        </template>
       </div>
     </Transition>
 
